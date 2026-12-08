@@ -121,7 +121,8 @@ describe('Read budget for a large school (e2e)', () => {
     'GET timetable/overview': 600,
     'POST messages/preview (owing)': 6000,
     'GET promotion/plan': 2000,
-    'GET parent/children/:id (parent)': 70,
+    // Reads the child's attendance for the term, which grows with the calendar until the seeded 60 days are all past (72 then).
+    'GET parent/children/:id (parent)': 95,
   };
 
   it('keeps each page within its read budget', async () => {

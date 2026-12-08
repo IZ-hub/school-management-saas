@@ -1,163 +1,89 @@
-# AI-Powered School Management System (SaaS)
+# School Precise
 
-A comprehensive, multi-tenant school management platform built with modern technologies and AI capabilities.
+A multi-tenant school management platform: students, staff, classes, attendance, exams, results, fees, payroll and a parent portal. Live at [schoolprecise.com](https://schoolprecise.com).
 
-## 🚀 Technology Stack
+## Technology stack
 
-### Frontend
-- React 19
-- TypeScript
-- Vite
-- Material UI (MUI)
-- React Router
-- React Query (TanStack Query)
-- Axios
-- React Hook Form
-- Zod Validation
-- Recharts
-- React PDF
-- XLSX Export
-- Firebase Client SDK
+**Frontend** ([apps/web](apps/web)): React 18, TypeScript, Vite, Material UI, React Router, TanStack Query, Zustand, React Hook Form with Zod, Recharts, React PDF, XLSX/PapaParse, QR codes. Installable as a PWA.
 
-### Backend
-- NestJS
-- Firebase Admin SDK (Firestore, Auth, Storage)
-- Redis
-- BullMQ
-- JWT Authentication
-- Refresh Tokens
-- Swagger
-- OpenAI API
-- Firebase Storage
-- Nodemailer
-- Twilio (SMS)
-- WhatsApp Cloud API
+**Backend** ([apps/api](apps/api)): NestJS on the Firebase Admin SDK (Firestore, Storage), deployed as a Firebase Cloud Function (Node 22).
 
-### Infrastructure
-- Docker
-- Nginx
-- GitHub Actions CI/CD
-- Railway/AWS/GCP
-- Cloudflare CDN
-- Sentry Monitoring
+**Services**
+- Firebase Hosting, Functions, Firestore and Storage
+- Paystack: school subscriptions and online fee payments
+- Resend: transactional email
+- Termii: SMS messages to parents
 
-## 📁 Project Structure
+## Project structure
 
 ```
 school-management-saas/
 ├── apps/
-│   ├── web/                 # React + Vite frontend
-│   └── api/                 # NestJS backend
-├── packages/
-│   ├── ui/                  # Shared React components
-│   ├── types/               # Shared TypeScript types
-│   ├── utils/               # Utilities
-│   └── config/              # Shared configs
-├── docker/
-├── FIRESTORE_SCHEMA.md      # Firestore database schema documentation
-├── .github/workflows/
-└── README.md
+│   ├── web/                   # React + Vite frontend
+│   └── api/                   # NestJS backend (one module per feature in src/modules)
+│       └── test/              # e2e tests against an in-memory Firestore
+├── packages/                  # Shared config, types, ui, utils
+├── firestore.rules
+├── firestore.indexes.json
+├── FIRESTORE_SCHEMA.md        # Firestore collections and fields
+└── firebase.json              # Hosting, Functions and emulator config
 ```
 
-## 🏗️ Multi-Tenant Architecture
+## Multi-tenancy
 
-Each school operates as an isolated tenant with complete data separation:
-- Every request includes `schoolId`
-- All database queries are filtered by `schoolId`
-- No school can access another school's data
+Each school is an isolated tenant. Every record carries a `schoolId`, every query is filtered by the signed-in user's school, and the e2e tests check that one school cannot reach another's data.
 
-## 👥 User Roles
+## User roles
 
-- **Super Admin**: Manage all schools, billing, SaaS settings
-- **School Owner**: Full access to school data
-- **Principal**: Academic management
-- **Vice Principal**: Academic supervision
-- **Accountant**: School fees, financial reports
-- **Teacher**: Attendance, results, assignments
-- **Parent**: Child progress, fees, notifications
-- **Student**: Results, attendance, assignments
+Super Admin, School Owner, Principal, Vice Principal, Accountant, Teacher, Staff, Parent and Student. Access is role-based; for example, salaries are visible only to those who handle pay.
 
-## 🤖 AI Features
+## Modules
 
-- **AI Report Card Comments**: Auto-generate personalized comments
-- **Academic Risk Prediction**: Identify at-risk students
-- **Natural Language Search**: Query data in plain English
-- **AI Fee Reminders**: Automated payment reminders
-- **AI Academic Insights**: Performance analytics
+Authentication, dashboard, school settings, students (with bulk import, profiles and photos), teachers (with import), staff and staff clock-in, classes, subjects and teaching assignments, timetable, attendance, gate with QR ID cards, exam series, results, report cards, promotion, fees, payments and online payments, payroll and payslips, messages (email and SMS), parent portal, billing and support.
 
-## 📦 Installation
+## Getting started
 
-1. Clone the repository
-2. Install dependencies:
+1. Install dependencies from the repository root:
+   ```bash
+   npm install
+   ```
+2. Create a Firebase project with Firestore, Authentication and Storage enabled.
+3. Copy the environment files and fill them in:
+   ```bash
+   cp apps/api/.env.example apps/api/.env
+   cp apps/web/.env.example apps/web/.env
+   ```
+   For local work, give the API a service account (`FB_CLIENT_EMAIL`, `FB_PRIVATE_KEY`); on Cloud Functions it uses the default credentials.
+4. Start the apps:
+   ```bash
+   npm --prefix apps/api run start:dev   # API on http://localhost:3000/api/v1
+   npm --prefix apps/web run dev         # Web on http://localhost:5173
+   ```
+
+## Tests
+
 ```bash
-npm install
+npm --prefix apps/api run test:e2e
 ```
 
-3. Set up Firebase project:
-   - Create a Firebase project at https://console.firebase.google.com
-   - Enable Firestore Database
-   - Enable Authentication
-   - Enable Storage
-   - Generate service account key (for backend)
-   - Get Firebase config (for frontend)
+The suite takes several minutes and needs no Firebase project or emulator.
 
-4. Set up environment variables:
+## Deployment
+
 ```bash
-cp apps/api/.env.example apps/api/.env
-cp apps/web/.env.example apps/web/.env
+firebase deploy
 ```
 
-5. Configure Firebase credentials:
-   - Add Firebase Admin SDK credentials to `apps/api/.env`
-   - Add Firebase Client config to `apps/web/.env`
+This builds both apps, deploys the web app to Firebase Hosting and the API as the `api` function (Hosting sends `/api/**` to it), and updates Firestore rules and indexes.
 
-6. Start development servers:
-```bash
-npm run dev
-```
+## Security
 
-## 🚢 Deployment
+- JWT sessions in HTTP-only cookies, bcrypt password hashing
+- Role-based access control and tenant isolation
+- Rate limiting on sign-in
+- Helmet security headers and CORS allow-list
+- AES-256 encryption for stored third-party secrets
 
-### Docker
-```bash
-npm run docker:build
-npm run docker:up
-```
+## License
 
-### CI/CD
-GitHub Actions workflow configured for automated deployment.
-
-## 🔐 Security
-
-- JWT with Refresh Tokens
-- Role-Based Access Control (RBAC)
-- Tenant Isolation
-- Password Hashing
-- Rate Limiting
-- SQL Injection Protection
-- XSS Protection
-- CSRF Protection
-- Encryption
-- Secure File Upload
-- Audit Logging
-
-## 📊 Modules
-
-- Authentication & Authorization
-- Dashboard & Analytics
-- Student Management
-- Admissions
-- Teacher Management
-- Staff Management
-- Classes & Subjects
-- Attendance
-- Examinations
-- Results
-- Fees & Payments
-- Parent Portal
-- Notifications
-- Settings
-
-## 📝 License
-
-Proprietary - All rights reserved
+Proprietary. All rights reserved.

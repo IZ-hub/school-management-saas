@@ -26,6 +26,15 @@ describe('Exams (e2e)', () => {
   const papers = () => [...(db.store.get('exams')?.entries() ?? [])].map(([id, p]): Record<string, any> => ({ id, ...p }));
   const series = { term: 'FIRST', session: '2026/2027', startDate: '2026-12-01', endDate: '2026-12-11', classIds: ['jss1', 'jss2'] };
 
+  // The dates below are fixed, so pin "today" to before the series starts (only Date is faked; timers stay real).
+  beforeAll(() => {
+    jest.useFakeTimers({
+      now: new Date('2026-11-01T09:00:00Z'),
+      doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+    });
+  });
+  afterAll(() => jest.useRealTimers());
+
   beforeEach(async () => {
     db = new FakeFirestore();
     db.seed('classes', 'jss1', { schoolId: 'school-a', name: 'JSS1', status: 'ACTIVE' });

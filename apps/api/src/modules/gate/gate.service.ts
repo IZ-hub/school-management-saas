@@ -8,7 +8,8 @@ import { AttendanceService } from '../attendance/attendance.service';
 import { StaffClockService } from './staff-clock.service';
 import { CODE_ALPHABET, CODE_LENGTH, QR_PREFIX, REPEAT_WINDOW_MS, ScanAction, ScanMode, isTime, newCode, readCode, timeAt, toDate } from './gate-shared';
 
-export { QR_PREFIX, ScanMode };
+export { QR_PREFIX };
+export type { ScanMode };
 
 @Injectable()
 export class GateService {

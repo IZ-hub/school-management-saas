@@ -19,7 +19,6 @@
     "@tanstack/react-query": "^5.13.0",
     "axios": "^1.6.2",
     "date-fns": "^3.0.0",
-    "firebase": "^12.16.0",
     "papaparse": "^5.4.1",
     "qr-scanner": "^1.4.2",
     "qrcode": "^1.5.4",

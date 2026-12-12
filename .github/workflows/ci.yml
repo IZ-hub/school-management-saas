@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   web:
-    name: Web build
+    name: Web lint and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,6 +21,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm --prefix apps/web run lint
       - run: npm --prefix apps/web run build
 
   api:

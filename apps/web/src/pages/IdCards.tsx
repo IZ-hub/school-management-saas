@@ -74,7 +74,7 @@ export default function IdCards({ staff = false }: { staff?: boolean }) {
   useEffect(() => {
     if (staff) return
     api.get('/classes').then((r) => setClasses((r.data.data as any[]).filter((c) => c.status !== 'INACTIVE').map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))).catch(() => {})
-  }, [])
+  },[staff])
 
   useEffect(() => {
     setLoading(true)

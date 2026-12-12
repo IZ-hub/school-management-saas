@@ -4,7 +4,6 @@ import { ThemeProvider, CssBaseline } from '@mui/material'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import theme from './theme'
-import './lib/firebase'
 import { setUpInstall } from './lib/install'
 
 setUpInstall()

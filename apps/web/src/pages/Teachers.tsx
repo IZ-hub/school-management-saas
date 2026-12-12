@@ -117,13 +117,11 @@ export default function Teachers() {
 
   useEffect(() => {
     fetchTeachers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
     const timeout = setTimeout(() => fetchTeachers(search), 400)
     return () => clearTimeout(timeout)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search])
 
   const openCreateDialog = () => {

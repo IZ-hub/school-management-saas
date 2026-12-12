@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // Tests compile each file on its own without type-checking; `nest build` and CI check types.
+    "isolatedModules": true
+  }
+}

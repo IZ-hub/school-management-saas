@@ -1,43 +1,46 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { clearReturnTo, peekReturnTo, rememberReturnTo } from './lib/api'
-import LandingPage from './pages/LandingPage'
-import Login from './pages/Login'
-import RegisterSchool from './pages/RegisterSchool'
-import Dashboard from './pages/Dashboard'
-import Students from './pages/Students'
-import Teachers from './pages/Teachers'
-import Classes from './pages/Classes'
-import Subjects from './pages/Subjects'
-import ClassSubjects from './pages/ClassSubjects'
-import Attendance from './pages/Attendance'
-import Gate from './pages/Gate'
-import IdCards from './pages/IdCards'
-import StaffAttendance from './pages/StaffAttendance'
-import Payroll from './pages/Payroll'
-import PayrollRun from './pages/PayrollRun'
-import MyPayslips from './pages/MyPayslips'
-import Exams from './pages/Exams'
-import ExamSeriesPage from './pages/ExamSeries'
-import Results from './pages/Results'
-import ReportCards from './pages/ReportCards'
-import Fees from './pages/Fees'
-import Payments from './pages/Payments'
-import ParentHome from './pages/ParentHome'
-import ParentSetup from './pages/ParentSetup'
-import ForgotPassword from './pages/ForgotPassword'
-import LegalPage from './pages/LegalPage'
-import InstallPage from './pages/InstallPage'
-import Staff from './pages/Staff'
-import Promotion from './pages/Promotion'
-import Settings from './pages/Settings'
-import Messages from './pages/Messages'
-import Timetable from './pages/Timetable'
-import StudentProfile from './pages/StudentProfile'
-import Billing from './pages/Billing'
 import DashboardLayout from './layouts/DashboardLayout'
 import SupportWidget from './components/SupportWidget'
+import PageLoading from './components/PageLoading'
 import { useAuthStore } from './store/authStore'
+
+// Each page loads only when it is first opened, so the first visit downloads far less.
+const LandingPage = lazy(() => import('./pages/LandingPage'))
+const Login = lazy(() => import('./pages/Login'))
+const RegisterSchool = lazy(() => import('./pages/RegisterSchool'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Students = lazy(() => import('./pages/Students'))
+const Teachers = lazy(() => import('./pages/Teachers'))
+const Classes = lazy(() => import('./pages/Classes'))
+const Subjects = lazy(() => import('./pages/Subjects'))
+const ClassSubjects = lazy(() => import('./pages/ClassSubjects'))
+const Attendance = lazy(() => import('./pages/Attendance'))
+const Gate = lazy(() => import('./pages/Gate'))
+const IdCards = lazy(() => import('./pages/IdCards'))
+const StaffAttendance = lazy(() => import('./pages/StaffAttendance'))
+const Payroll = lazy(() => import('./pages/Payroll'))
+const PayrollRun = lazy(() => import('./pages/PayrollRun'))
+const MyPayslips = lazy(() => import('./pages/MyPayslips'))
+const Exams = lazy(() => import('./pages/Exams'))
+const ExamSeriesPage = lazy(() => import('./pages/ExamSeries'))
+const Results = lazy(() => import('./pages/Results'))
+const ReportCards = lazy(() => import('./pages/ReportCards'))
+const Fees = lazy(() => import('./pages/Fees'))
+const Payments = lazy(() => import('./pages/Payments'))
+const ParentHome = lazy(() => import('./pages/ParentHome'))
+const ParentSetup = lazy(() => import('./pages/ParentSetup'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const LegalPage = lazy(() => import('./pages/LegalPage'))
+const InstallPage = lazy(() => import('./pages/InstallPage'))
+const Staff = lazy(() => import('./pages/Staff'))
+const Promotion = lazy(() => import('./pages/Promotion'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Messages = lazy(() => import('./pages/Messages'))
+const Timetable = lazy(() => import('./pages/Timetable'))
+const StudentProfile = lazy(() => import('./pages/StudentProfile'))
+const Billing = lazy(() => import('./pages/Billing'))
 
 /** Sends signed-out visitors to /login, remembering the page they wanted. */
 function RedirectToLogin() {
@@ -62,6 +65,7 @@ function App() {
 
   return (
     <Router>
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         {/* Public routes */}
         <Route path="/" element={isAuthenticated ? <Navigate to={home} /> : <LandingPage />} />
@@ -110,6 +114,7 @@ function App() {
           <Route path="/billing" element={<Billing />} />
         </Route>
       </Routes>
+      </Suspense>
       {!isParent && <SupportWidget />}
     </Router>
   )

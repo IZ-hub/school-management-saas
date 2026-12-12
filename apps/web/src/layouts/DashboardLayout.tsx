@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
+import PageLoading from '../components/PageLoading'
 import {
   Avatar,
   Box,
@@ -288,7 +289,10 @@ export default function DashboardLayout() {
         }}
       >
         <BillingBanner />
-        <Outlet />
+        {/* Keeps the sidebar on screen while the next page loads. */}
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </Box>
     </Box>
   )

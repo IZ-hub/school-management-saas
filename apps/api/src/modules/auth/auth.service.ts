@@ -14,6 +14,7 @@ import { SESSION_DAYS } from './session-cookie';
 import { RateLimiter } from '../../common/rate-limit';
 import { createInvite, revokeSessions } from '../../common/invites';
 import { mailEnabled, sendMail } from '../../common/mailer';
+import { notifyNewSchool } from '../../common/platform-mail';
 import { appOrigin } from '../../common/origins';
 import { TRIAL_DAYS } from '../../common/billing';
 import { forgetAccount } from './guards/jwt-auth.guard';
@@ -346,6 +347,19 @@ export class AuthService {
       permissions: [],
       createdAt: now,
       updatedAt: now,
+    });
+
+    // Let the School Precise team know. Never fails the sign-up: sendMail logs and returns false instead.
+    await notifyNewSchool({
+      schoolId: schoolRef.id,
+      schoolName: dto.schoolName,
+      schoolEmail: dto.schoolEmail,
+      phone: dto.phone,
+      city: dto.city,
+      state: dto.state,
+      ownerName: `${dto.ownerFirstName} ${dto.ownerLastName}`.trim(),
+      ownerEmail: dto.ownerEmail,
+      createdAt: now,
     });
 
     return this.createSession(userRef.id, {

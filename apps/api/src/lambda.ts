@@ -1,4 +1,5 @@
 import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 let server: any;
 
@@ -46,4 +47,13 @@ async function getServer() {
 export const api = onRequest({ invoker: 'public' }, async (req, res) => {
   const app = await getServer();
   app(req, res);
+});
+
+/** Every Monday at 8am Lagos time: emails hello@schoolprecise.com a list of every school and how it is doing. */
+export const weeklySchoolsReport = onSchedule({ schedule: 'every monday 08:00', timeZone: 'Africa/Lagos', retryCount: 1 }, async () => {
+  const { FirebaseService } = require('./firebase/firebase.service');
+  const { sendSchoolsReport } = require('./common/platform-mail');
+  const sent = await sendSchoolsReport(new FirebaseService().firestore);
+  // Fail the run when the email didn't go, so it is retried and shows up in the function's logs.
+  if (!sent) throw new Error('Weekly schools report email was not sent');
 });

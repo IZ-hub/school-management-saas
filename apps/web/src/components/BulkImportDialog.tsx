@@ -128,7 +128,7 @@ export default function BulkImportDialog({
         const head = results.data[start] ?? []
         const kept = results.data.slice(start + 1).map((cells, i) => ({ cells, line: start + i + 2 })).filter((r) => !blank(r.cells))
         const body = kept.map((r) => r.cells)
-        const fields = head.map((h) => (h ?? '').replace(/^﻿/, '').trim())
+        const fields = head.map((h) => (h ?? '').replace(/^\uFEFF/, '').trim())
         if (body.length === 0) {
           setParseError('This file has no rows under the headings.')
           return

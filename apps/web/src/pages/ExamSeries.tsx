@@ -140,7 +140,7 @@ export default function ExamSeriesPage() {
   }
   const byClassName = (a: string, b: string) => className(a).localeCompare(className(b), undefined, { numeric: true })
 
-  const papers = series?.paperList ?? []
+  const papers = useMemo(() => series?.paperList ?? [], [series])
   const shown = papers.filter((p) => !classFilter || p.classId === classFilter)
   const inClash = useMemo(() => new Set(series?.clashes.flatMap((c) => c.paperIds) ?? []), [series])
   const paperById = useMemo(() => new Map(papers.map((p) => [p.id, p])), [papers])

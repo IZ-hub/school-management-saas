@@ -201,13 +201,11 @@ export default function Students() {
         ),
       )
       .catch(() => setClasses([]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
     const timeout = setTimeout(() => fetchStudents(search), 400)
     return () => clearTimeout(timeout)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search])
 
   const openCreateDialog = () => {

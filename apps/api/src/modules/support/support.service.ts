@@ -2,10 +2,8 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { FirebaseService } from '../../firebase/firebase.service';
 import { CreateSupportMessageDto } from './dto/create-support-message.dto';
 import { mailEnabled, sendMail } from '../../common/mailer';
+import { esc, platformInbox as supportInbox } from '../../common/platform-mail';
 
-/** Where website and chat messages are emailed. Replies go straight to the visitor. */
-const supportInbox = () => process.env.SUPPORT_INBOX || 'hello@schoolprecise.com';
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 8;

@@ -9,43 +9,29 @@ export const brandColors = {
   cream: '#faf4ea',
 }
 
+/** The SP badge's own colours (from the logo artwork). */
+const badge = { fill: '#103221', ring: '#00be62', letters: '#fafafa' }
+
 interface MarkProps {
   size?: number
-  /** 'default' for light backgrounds, 'reversed' for dark ones. */
+  /** Kept for existing callers; the badge reads well on light and dark backgrounds alike. */
   variant?: 'default' | 'reversed'
-  /** Background behind the mark: the thin gap between spine and page is cut in this colour. */
   gap?: string
   title?: string
 }
 
 /**
- * The "Page P": a P whose stem is a book's spine and whose bowl is a page with a turned corner,
- * three lines that shorten (a précis) and a gold point. Below 40px the spine gap and third line
- * are dropped so it stays crisp.
+ * The School Precise badge: a white serif "SP" on dark green, in a bright green ring.
+ * The full artwork (with SCHOOL PRECISE under the letters) is used for app icons;
+ * at the small sizes this mark is drawn, only the letters stay legible.
  */
-export function BrandMark({ size = 32, variant = 'default', gap, title }: MarkProps) {
-  const reversed = variant === 'reversed'
-  const body = reversed ? brandColors.mint : brandColors.forest
-  const fold = reversed ? brandColors.cream : brandColors.mint
-  const lines = reversed ? brandColors.night : brandColors.cream
-  const cut = gap ?? (reversed ? brandColors.night : '#ffffff')
-  const small = size < 40
+export function BrandMark({ size = 32, title }: MarkProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 120 120" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} style={{ display: 'block', flexShrink: 0 }}>
-      <path d="M22 22a6 6 0 0 1 6-6h52l18 18v26c0 11-9 20-20 20H44v18a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6Z" fill={body} />
-      <path d="M80 16v12a6 6 0 0 0 6 6h12Z" fill={fold} />
-      {small ? (
-        <>
-          <path d="M54 37h28M54 49h20M54 61h8" stroke={lines} strokeWidth="7.5" strokeLinecap="round" fill="none" />
-          <circle cx="75" cy="61" r="5.5" fill={brandColors.gold} />
-        </>
-      ) : (
-        <>
-          <path d="M44 16v64" stroke={cut} strokeWidth="3" />
-          <path d="M54 37h28M54 49h20M54 61h10" stroke={lines} strokeWidth="6" strokeLinecap="round" fill="none" />
-          <circle cx="75" cy="61" r="4.5" fill={brandColors.gold} />
-        </>
-      )}
+    <svg width={size} height={size} viewBox="0 0 64 64" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} style={{ display: 'block', flexShrink: 0 }}>
+      <circle cx="32" cy="32" r="30" fill={badge.fill} stroke={badge.ring} strokeWidth="4" />
+      <text x="32" y="43" textAnchor="middle" fontFamily="Georgia, 'Times New Roman', serif" fontWeight={700} fontSize="30" letterSpacing="-1" fill={badge.letters}>
+        SP
+      </text>
     </svg>
   )
 }

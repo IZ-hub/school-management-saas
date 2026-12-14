@@ -25,6 +25,8 @@ import {
   CircularProgress,
   useMediaQuery,
   useTheme,
+  FormControlLabel,
+  Switch,
 } from '@mui/material'
 import {
   Add as AddIcon,
@@ -155,9 +157,20 @@ export default function Students() {
     else next.delete('class')
     setSearchParams(next, { replace: true })
   }
-  const shown = students.filter((st) =>
+  // Deactivated students stay on record but are hidden unless asked for.
+  const showInactive = searchParams.get('inactive') === '1'
+  const setShowInactive = (on: boolean) => {
+    const next = new URLSearchParams(searchParams)
+    if (on) next.set('inactive', '1')
+    else next.delete('inactive')
+    setSearchParams(next, { replace: true })
+  }
+  const inClass = students.filter((st) =>
     !classFilter ? true : classFilter === NO_CLASS ? !st.classId : st.classId === classFilter,
   )
+  const activeCount = inClass.filter((st) => st.status === 'ACTIVE').length
+  const inactiveCount = inClass.length - activeCount
+  const shown = showInactive ? inClass : inClass.filter((st) => st.status === 'ACTIVE')
   const filterName = classFilter === NO_CLASS ? 'no class' : classNameById.get(classFilter) ?? 'this class'
 
   const studentColumns: ColumnDef[] = [
@@ -362,10 +375,19 @@ export default function Students() {
         </Alert>
       )}
 
-      {classFilter && !loading && (
-        <Typography sx={{ fontSize: '13.5px', color: brand.muted, mb: 1, ml: 0.5 }}>
-          {shown.length} {shown.length === 1 ? 'student' : 'students'} in {filterName}
-        </Typography>
+      {!loading && (
+        <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 1, ml: 0.5 }}>
+          <Typography sx={{ fontSize: '13.5px', color: brand.muted }}>
+            {activeCount} active {activeCount === 1 ? 'student' : 'students'}{classFilter ? ` in ${filterName}` : ''}
+            {showInactive && inactiveCount > 0 ? `, plus ${inactiveCount} inactive` : ''}
+          </Typography>
+          {inactiveCount > 0 && (
+            <FormControlLabel
+              control={<Switch size="small" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />}
+              label={<Typography sx={{ fontSize: '13.5px', color: brand.muted }}>Show inactive ({inactiveCount})</Typography>}
+            />
+          )}
+        </Stack>
       )}
 
       <Paper>

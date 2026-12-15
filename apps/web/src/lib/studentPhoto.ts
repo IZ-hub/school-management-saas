@@ -9,7 +9,7 @@ const load = (file: File) => new Promise<HTMLImageElement>((resolve, reject) => 
 })
 
 /** A square crop from the middle (a little above centre, where faces sit), as a JPEG under `limit` characters. */
-function square(img: HTMLImageElement, size: number, limit: number) {
+function square(img: CanvasImageSource & { width: number; height: number }, size: number, limit: number) {
   const side = Math.min(img.width, img.height)
   const sx = (img.width - side) / 2
   const sy = Math.max(0, Math.min(img.height - side, (img.height - side) * 0.3))
@@ -38,3 +38,13 @@ export const setStudentPhoto = async (id: string, p: { photo: string; thumb: str
 export const removeStudentPhoto = async (id: string) => (await api.delete(`/students/${id}/photo`)).data.data
 export const setTeacherPhoto = async (id: string, p: { photo: string; thumb: string }) => (await api.put(`/teachers/${id}/photo`, { photo: p.photo, thumb: p.thumb })).data.data
 export const removeTeacherPhoto = async (id: string) => (await api.delete(`/teachers/${id}/photo`)).data.data
+
+/** A selfie from the live camera (not a file, so an old photo can't be used): a 320px picture and a 96px one for lists. */
+export function makeSelfie(video: HTMLVideoElement) {
+  const frame = document.createElement('canvas')
+  frame.width = video.videoWidth
+  frame.height = video.videoHeight
+  if (!frame.width || !frame.height) throw new Error('The camera is still starting. Try again in a moment.')
+  frame.getContext('2d')!.drawImage(video, 0, 0)
+  return { selfie: square(frame, 320, 55_000), thumb: square(frame, 96, 9_000) }
+}

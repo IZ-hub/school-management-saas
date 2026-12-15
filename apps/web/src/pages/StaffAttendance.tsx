@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Alert, Box, Button, CircularProgress, IconButton, Menu, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, ButtonBase, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Menu, MenuItem, Paper, Stack, Switch, TextField, Typography } from '@mui/material'
 import {
   BadgeOutlined as BadgeIcon,
   ChevronLeft as PrevIcon,
   ChevronRight as NextIcon,
   Download as DownloadIcon,
   MoreVert as MoreIcon,
+  QrCode2 as QrIcon,
 } from '@mui/icons-material'
 import Papa from 'papaparse'
 import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 import { StaffDay, getStaffDay, reissueStaffCard } from '../lib/gateApi'
+import { ClockOptions, METHOD_LABEL, getClockOptions, getSelfie, saveClockOptions } from '../lib/clockApi'
 
 const lagosToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
 const shiftDay = (iso: string, days: number) => {
@@ -39,6 +41,20 @@ export default function StaffAttendance() {
   const [day, setDay] = useState<StaffDay | null>(null)
   const [error, setError] = useState('')
   const [menu, setMenu] = useState<{ el: HTMLElement; row: Row } | null>(null)
+  const [options, setOptions] = useState<ClockOptions | null>(null)
+  const [selfie, setSelfie] = useState<{ row: Row; side: 'IN' | 'OUT'; photo: string | null; at?: string; error?: string } | null>(null)
+
+  useEffect(() => { getClockOptions().then(setOptions).catch(() => {}) }, [])
+  const toggle = (k: keyof ClockOptions, v: boolean) => {
+    if (!options) return
+    const next = { ...options, [k]: v }
+    setOptions(next)
+    saveClockOptions(next).then(setOptions).catch((err) => { setOptions(options); setError(err.response?.data?.message || "Couldn't save.") })
+  }
+  const openSelfie = (row: Row, side: 'IN' | 'OUT') => {
+    setSelfie({ row, side, photo: null })
+    getSelfie(row.key, date, side).then((s) => setSelfie({ row, side, photo: s.photo, at: s.at })).catch(() => setSelfie({ row, side, photo: null, error: "Couldn't load the selfie." }))
+  }
 
   useEffect(() => {
     setDay(null)
@@ -53,8 +69,8 @@ export default function StaffAttendance() {
   const download = () => {
     if (!day) return
     const csv = '﻿' + Papa.unparse({
-      fields: ['Name', 'Role', 'Staff no.', 'Clocked in', 'Clocked out', 'Status'],
-      data: rows.map((r) => [`${r.firstName} ${r.lastName}`.trim(), r.role, r.number, r.clockIn ?? '', r.clockOut ?? '', statusOf(r).label]),
+      fields: ['Name', 'Role', 'Staff no.', 'Clocked in', 'In by', 'Clocked out', 'Out by', 'Status'],
+      data: rows.map((r) => [`${r.firstName} ${r.lastName}`.trim(), r.role, r.number, r.clockIn ?? '', r.inMethod ? METHOD_LABEL[r.inMethod] : '', r.clockOut ?? '', r.outMethod ? METHOD_LABEL[r.outMethod] : '', statusOf(r).label]),
     })
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
@@ -80,10 +96,25 @@ export default function StaffAttendance() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mb: 2.5 }}>
         <Box sx={{ flexGrow: 1 }}>
           <Typography variant="h4">Staff attendance</Typography>
-          <Typography sx={{ color: brand.muted, fontSize: '14.5px' }}>When each member of staff clocked in and out at the gate with their ID card.</Typography>
+          <Typography sx={{ color: brand.muted, fontSize: '14.5px' }}>When each member of staff clocked in and out: with their ID card at the gate, the school's clock-in QR, or a selfie.</Typography>
         </Box>
         <Button variant="outlined" startIcon={<BadgeIcon />} onClick={() => navigate('/staff/id-cards')} sx={{ whiteSpace: 'nowrap' }}>Staff ID cards</Button>
       </Stack>
+
+      {options && (
+        <Paper sx={{ p: 2, mb: 2 }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 1, md: 2 }} alignItems={{ md: 'center' }}>
+            <Box sx={{ flexGrow: 1 }}>
+              <Typography sx={{ fontSize: '14.5px', fontWeight: 700 }}>Clocking in on their own phone</Typography>
+              <Typography sx={{ fontSize: '13px', color: brand.muted }}>Staff tap Clock in in School Precise. ID cards at the gate always work too.</Typography>
+            </Box>
+            <FormControlLabel control={<Switch checked={options.qr} onChange={(e) => toggle('qr', e.target.checked)} />} label="Scan the school QR" />
+            <FormControlLabel control={<Switch checked={options.selfie} onChange={(e) => toggle('selfie', e.target.checked)} />} label="Selfie" />
+            <Button variant="outlined" startIcon={<QrIcon />} disabled={!options.qr} onClick={() => navigate('/clock-screen')} sx={{ whiteSpace: 'nowrap' }}>Open clock-in screen</Button>
+          </Stack>
+          {options.qr && <Typography sx={{ fontSize: '12.5px', color: brand.subtle, mt: 1 }}>Open the clock-in screen on a tablet or computer at the entrance. Its QR code changes every 30 seconds, so a photo of it won't work from home.</Typography>}
+        </Paper>
+      )}
 
       <Paper sx={{ p: 2, mb: 2 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
@@ -129,9 +160,17 @@ export default function StaffAttendance() {
                     <Typography noWrap sx={{ fontWeight: 600, fontSize: '14.5px' }}>{r.firstName} {r.lastName}</Typography>
                     <Typography noWrap sx={{ fontSize: '12.5px', color: brand.muted }}>{[r.role, r.number].filter(Boolean).join(' · ')}</Typography>
                   </Box>
+                  {(['IN', 'OUT'] as const).map((side) => {
+                    const thumb = side === 'IN' ? r.inSelfie : r.outSelfie
+                    return thumb ? (
+                      <ButtonBase key={side} onClick={() => openSelfie(r, side)} aria-label={`${r.firstName}'s clock-${side.toLowerCase()} selfie`} sx={{ borderRadius: '8px', overflow: 'hidden', flexShrink: 0, border: `2px solid ${brand.border}` }}>
+                        <Box component="img" src={thumb} alt="" sx={{ width: 34, height: 34, display: 'block' }} />
+                      </ButtonBase>
+                    ) : null
+                  })}
                   <Box sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                    <Typography sx={{ fontSize: '13.5px' }}>In <b>{r.clockIn ?? '—'}</b></Typography>
-                    <Typography sx={{ fontSize: '13.5px', color: brand.muted }}>Out <b>{r.clockOut ?? '—'}</b></Typography>
+                    <Typography sx={{ fontSize: '13.5px' }}>In <b>{r.clockIn ?? '—'}</b>{r.inMethod && r.inMethod !== 'CARD' && <Box component="span" sx={{ color: brand.subtle, fontSize: '11.5px' }}> · {METHOD_LABEL[r.inMethod]}</Box>}</Typography>
+                    <Typography sx={{ fontSize: '13.5px', color: brand.muted }}>Out <b>{r.clockOut ?? '—'}</b>{r.outMethod && r.outMethod !== 'CARD' && <Box component="span" sx={{ color: brand.subtle, fontSize: '11.5px' }}> · {METHOD_LABEL[r.outMethod]}</Box>}</Typography>
                   </Box>
                   <Box component="span" sx={{ width: 64, textAlign: 'center', flexShrink: 0, px: 1, py: 0.3, borderRadius: 999, fontSize: '12px', fontWeight: 700, bgcolor: st.bg, color: st.fg }}>{st.label}</Box>
                   <IconButton size="small" aria-label={`Card options for ${r.firstName} ${r.lastName}`} onClick={(e) => setMenu({ el: e.currentTarget, row: r })}><MoreIcon fontSize="small" /></IconButton>
@@ -140,6 +179,27 @@ export default function StaffAttendance() {
             })}
           </Paper>
         </>
+      )}
+
+      {selfie && (
+        <Dialog open onClose={() => setSelfie(null)} maxWidth="xs" fullWidth>
+          <DialogTitle sx={{ fontWeight: 700 }}>{selfie.row.firstName} {selfie.row.lastName} · clock-{selfie.side.toLowerCase()}{selfie.at ? ` at ${selfie.at}` : ''}</DialogTitle>
+          <DialogContent>
+            {selfie.error ? <Alert severity="error">{selfie.error}</Alert> : (
+              <Stack direction="row" spacing={2} justifyContent="center">
+                <Box sx={{ textAlign: 'center' }}>
+                  {selfie.photo ? <Box component="img" src={selfie.photo} alt="Selfie" sx={{ width: 160, height: 160, borderRadius: '12px', display: 'block' }} /> : <Box sx={{ width: 160, height: 160, display: 'grid', placeItems: 'center' }}><CircularProgress size={24} /></Box>}
+                  <Typography sx={{ fontSize: '12.5px', color: brand.muted, mt: 0.5 }}>Selfie</Typography>
+                </Box>
+                <Box sx={{ textAlign: 'center' }}>
+                  <Box sx={{ width: 160, height: 160, display: 'grid', placeItems: 'center' }}><StudentAvatar src={selfie.row.photo} firstName={selfie.row.firstName} lastName={selfie.row.lastName} size={160} /></Box>
+                  <Typography sx={{ fontSize: '12.5px', color: brand.muted, mt: 0.5 }}>{selfie.row.photo ? 'Photo on file' : 'No photo on file'}</Typography>
+                </Box>
+              </Stack>
+            )}
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5 }}><Button onClick={() => setSelfie(null)}>Close</Button></DialogActions>
+        </Dialog>
       )}
 
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>

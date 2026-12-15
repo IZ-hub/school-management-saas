@@ -51,7 +51,16 @@ export interface StaffDay {
   arrived: number
   late: number
   notIn: number
-  staff: (StaffMember & { clockIn: string | null; clockOut: string | null; late: boolean })[]
+  staff: (StaffMember & {
+    clockIn: string | null
+    clockOut: string | null
+    late: boolean
+    inMethod: 'CARD' | 'QR' | 'SELFIE' | null
+    outMethod: 'CARD' | 'QR' | 'SELFIE' | null
+    /** Small selfies, when they clocked with one. */
+    inSelfie: string | null
+    outSelfie: string | null
+  })[]
 }
 export const getStaffCards = async (): Promise<{ school: CardSheet['school']; cards: StaffCard[] }> => (await api.get('/gate/staff-cards')).data.data
 export const reissueStaffCard = async (key: string): Promise<{ key: string; qr: string }> => (await api.post(`/gate/staff-cards/${key}/reissue`)).data.data

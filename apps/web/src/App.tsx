@@ -39,6 +39,8 @@ const Promotion = lazy(() => import('./pages/Promotion'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Events = lazy(() => import('./pages/Events'))
+const ClockIn = lazy(() => import('./pages/ClockIn'))
+const ClockScreen = lazy(() => import('./pages/ClockScreen'))
 const Timetable = lazy(() => import('./pages/Timetable'))
 const StudentProfile = lazy(() => import('./pages/StudentProfile'))
 const Billing = lazy(() => import('./pages/Billing'))
@@ -97,6 +99,8 @@ function App() {
           <Route path="/attendance" element={<Attendance />} />
           <Route path="/gate" element={<Gate />} />
           <Route path="/staff-attendance" element={<StaffAttendance />} />
+          <Route path="/clock" element={<ClockIn />} />
+          <Route path="/clock-screen" element={<ClockScreen />} />
           <Route path="/staff/id-cards" element={<IdCards staff />} />
           <Route path="/payroll" element={<Payroll />} />
           <Route path="/payroll/:month" element={<PayrollRun />} />

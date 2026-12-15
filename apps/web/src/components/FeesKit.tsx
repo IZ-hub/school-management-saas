@@ -252,7 +252,7 @@ export function StatementSheet({ statement: s }: { statement: Statement }) {
   )
 }
 
-interface StudentOption { id: string; firstName: string; lastName: string; admissionNumber: string; classId?: string; status?: string }
+interface StudentOption { id: string; firstName: string; lastName: string; admissionNumber: string; classId?: string; status?: string; photoThumb?: string | null }
 
 /** Record a payment: pick the student, see what they owe, enter the amount. Shows the receipt when done. */
 export function RecordPaymentDialog({ open, onClose, onRecorded, term, session, studentId: presetStudent }: {
@@ -345,7 +345,7 @@ export function RecordPaymentDialog({ open, onClose, onRecorded, term, session, 
             }}
             renderOption={(props, s) => (
               <li {...props} key={s.id}>
-                <StudentAvatar src={s.photo} firstName={s.firstName} lastName={s.lastName} size={34} />
+                <StudentAvatar src={s.photoThumb} firstName={s.firstName} lastName={s.lastName} size={34} />
                 <Box sx={{ ml: 1.25 }}>
                   <Typography sx={{ fontSize: '14px', fontWeight: 600 }}>{s.firstName} {s.lastName}</Typography>
                   <Typography sx={{ fontSize: '12px', color: brand.subtle }}>{[s.admissionNumber, s.classId ? classNames.get(s.classId) : null].filter(Boolean).join(' · ')}</Typography>

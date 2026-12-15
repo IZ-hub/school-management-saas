@@ -3,6 +3,7 @@ import { FirebaseService } from '../../firebase/firebase.service';
 import { loadBillingState } from '../../common/billing';
 import { schoolToday } from '../../common/school-date';
 import { MessagesService } from './messages.service';
+import { EventsService } from './events.service';
 import { BIRTHDAY_SUBJECT, DEFAULT_BIRTHDAY_TEXT, isBirthday } from './automations';
 import { AutomationSettingsDto } from './dto/messages.dto';
 
@@ -10,12 +11,12 @@ export interface BirthdaySettings { enabled: boolean; text: string; sms: boolean
 
 const DEFAULTS: BirthdaySettings = { enabled: false, text: DEFAULT_BIRTHDAY_TEXT, sms: false, email: true };
 
-/** Messages the school sends without anyone pressing Send: birthday greetings to parents, every morning. */
+/** Messages the school sends without anyone pressing Send, every morning: birthday greetings and event reminders. */
 @Injectable()
 export class AutomationsService {
   private readonly log = new Logger('Automations');
 
-  constructor(private readonly firebase: FirebaseService, private readonly messages: MessagesService) {}
+  constructor(private readonly firebase: FirebaseService, private readonly messages: MessagesService, private readonly events: EventsService) {}
 
   private get db() {
     return this.firebase.firestore;
@@ -84,7 +85,7 @@ export class AutomationsService {
     return fresh.length;
   }
 
-  /** Runs every school's automatic messages for today. One school's failure doesn't stop the others. */
+  /** Runs every school's automatic messages for today: birthday greetings, then event reminders. One school's failure doesn't stop the others. */
   async runDaily(today = schoolToday()) {
     const snap = await this.db.collection('schoolAutomations').get();
     let greeted = 0, failed = 0;
@@ -97,6 +98,7 @@ export class AutomationsService {
         this.log.error(`Birthday greetings for school ${d.id} failed: ${(err as Error).message}`);
       }
     }
-    return { greeted, failed };
+    const events = await this.events.runReminders(today);
+    return { greeted, reminded: events.reminded, failed: failed + events.failed };
   }
 }

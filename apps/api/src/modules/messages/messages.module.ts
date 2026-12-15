@@ -3,12 +3,14 @@ import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
 import { TermiiClient } from './termii.client';
 import { AutomationsService } from './automations.service';
+import { EventsService } from './events.service';
+import { EventsController } from './events.controller';
 import { FeesModule } from '../fees/fees.module';
 
 @Module({
   imports: [FeesModule],
-  controllers: [MessagesController],
-  providers: [MessagesService, AutomationsService, TermiiClient],
+  controllers: [MessagesController, EventsController],
+  providers: [MessagesService, AutomationsService, EventsService, TermiiClient],
   exports: [AutomationsService],
 })
 export class MessagesModule {}

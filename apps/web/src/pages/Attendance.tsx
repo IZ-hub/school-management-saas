@@ -34,6 +34,7 @@ import {
   schoolToday,
   toDate,
 } from '../lib/attendanceApi'
+import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 import { clockTime } from '../lib/gateApi'
 import { useAuthStore } from '../store/authStore'
@@ -331,6 +332,7 @@ export default function Attendance() {
                     }}
                   >
                     <Typography sx={{ width: 22, flexShrink: 0, fontSize: '12.5px', color: brand.subtle, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{i + 1}</Typography>
+                    <StudentAvatar src={s.photo} firstName={s.firstName} lastName={s.lastName} size={38} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography noWrap sx={{ fontSize: '14.5px', fontWeight: 600 }}>
                         {s.firstName} {s.lastName}

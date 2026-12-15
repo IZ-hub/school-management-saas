@@ -117,7 +117,8 @@ describe('Read budget for a large school (e2e)', () => {
     'GET report-cards (1 class)': 4100,
     'GET fees/overview': 4000,
     'GET fees/statement/:id': 20,
-    'GET payments': 2000,
+    // Each payment, plus each paying student once for their photo.
+    'GET payments': 4000,
     'GET timetable/overview': 600,
     'POST messages/preview (owing)': 6000,
     'GET promotion/plan': 2000,

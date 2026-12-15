@@ -36,3 +36,5 @@ export async function makeStudentPhoto(file: File) {
 
 export const setStudentPhoto = async (id: string, p: { photo: string; thumb: string }) => (await api.put(`/students/${id}/photo`, { photo: p.photo, thumb: p.thumb })).data.data
 export const removeStudentPhoto = async (id: string) => (await api.delete(`/students/${id}/photo`)).data.data
+export const setTeacherPhoto = async (id: string, p: { photo: string; thumb: string }) => (await api.put(`/teachers/${id}/photo`, { photo: p.photo, thumb: p.thumb })).data.data
+export const removeTeacherPhoto = async (id: string) => (await api.delete(`/teachers/${id}/photo`)).data.data

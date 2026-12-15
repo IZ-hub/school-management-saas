@@ -1,10 +1,11 @@
 import {
-  Controller, Get, Post, Patch, Delete,
+  Controller, Get, Post, Put, Patch, Delete,
   Body, Param, Query, UseGuards,
 } from '@nestjs/common';
 import { TeachersService } from './teachers.service';
 import { CreateTeacherDto } from './dto/create-teacher.dto';
 import { UpdateTeacherDto } from './dto/update-teacher.dto';
+import { StudentPhotoDto as PhotoDto } from '../students/dto/student-photo.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles, ADMIN_ROLES, PAYROLL_ROLES, STAFF_ROLES } from '../../common/roles';
@@ -50,6 +51,18 @@ export class TeachersController {
   async update(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: UpdateTeacherDto) {
     const data = await this.service.update(user.schoolId, id, dto, seesPay(user));
     return { data };
+  }
+
+  @Roles(...ADMIN_ROLES)
+  @Put(':id/photo')
+  async setPhoto(@CurrentUser() user: JwtPayload, @Param('id') id: string, @Body() dto: PhotoDto) {
+    return { data: await this.service.setPhoto(user.schoolId, id, dto) };
+  }
+
+  @Roles(...ADMIN_ROLES)
+  @Delete(':id/photo')
+  async removePhoto(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return { data: await this.service.removePhoto(user.schoolId, id) };
   }
 
   @Roles(...ADMIN_ROLES)

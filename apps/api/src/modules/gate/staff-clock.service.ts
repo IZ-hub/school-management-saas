@@ -24,6 +24,8 @@ export interface StaffMember {
   role: string;
   number: string;
   email: string;
+  /** Small photo (teachers only, when the school has added one). */
+  photo: string | null;
 }
 
 export const isStaffKey = (key: string) => /^[TUO]_[A-Za-z0-9_-]{1,128}$/.test(key);
@@ -47,16 +49,16 @@ export class StaffClockService {
   private fromTeacher(id: string, t: FirebaseFirestore.DocumentData): StaffMember {
     return {
       key: `T_${id}`, firstName: t.firstName ?? '', lastName: t.lastName ?? '',
-      role: t.department ? `Teacher · ${t.department}` : 'Teacher', number: t.employeeNumber ?? '', email: t.email ?? '',
+      role: t.department ? `Teacher · ${t.department}` : 'Teacher', number: t.employeeNumber ?? '', email: t.email ?? '', photo: t.photoThumb ?? null,
     };
   }
 
   private fromOther(id: string, o: FirebaseFirestore.DocumentData): StaffMember {
-    return { key: `O_${id}`, firstName: o.firstName ?? '', lastName: o.lastName ?? '', role: o.role || 'Staff', number: o.staffNumber ?? '', email: o.email ?? '' };
+    return { key: `O_${id}`, firstName: o.firstName ?? '', lastName: o.lastName ?? '', role: o.role || 'Staff', number: o.staffNumber ?? '', email: o.email ?? '', photo: null };
   }
 
   private fromUser(id: string, u: FirebaseFirestore.DocumentData): StaffMember {
-    return { key: `U_${id}`, firstName: u.firstName ?? '', lastName: u.lastName ?? '', role: ROLE_LABEL[u.role] ?? 'Staff', number: '', email: u.email ?? '' };
+    return { key: `U_${id}`, firstName: u.firstName ?? '', lastName: u.lastName ?? '', role: ROLE_LABEL[u.role] ?? 'Staff', number: '', email: u.email ?? '', photo: null };
   }
 
   /** Everyone who clocks in: active teachers, staff accounts (principal, accountant…) that aren't a teacher's, and other staff. */
@@ -108,8 +110,15 @@ export class StaffClockService {
       return { ...p, qr: `SP1-${code}` };
     });
     if (added) await batch.commit();
+    // Cards are printed, so they use the full photo, read only for staff who have one.
+    const withPhoto = cards.filter((c) => c.photo && c.key.startsWith('T_'));
+    const full = new Map(
+      (await Promise.all(withPhoto.map((c) => this.db.collection('teacherPhotos').doc(c.key.slice(2)).get())))
+        .filter((d) => d.exists && d.data()!.schoolId === schoolId)
+        .map((d) => [`T_${d.id}`, d.data()!.photo as string]),
+    );
     const sch = school.data() ?? {};
-    return { school: { name: sch.name ?? '', logo: sch.logo ?? null, motto: sch.motto ?? '', phone: sch.phone ?? '' }, cards };
+    return { school: { name: sch.name ?? '', logo: sch.logo ?? null, motto: sch.motto ?? '', phone: sch.phone ?? '' }, cards: cards.map((c) => ({ ...c, photo: full.get(c.key) ?? c.photo })) };
   }
 
   /** A lost card: a new code, so the old card stops working. */
@@ -160,7 +169,7 @@ export class StaffClockService {
       who: 'STAFF' as const,
       action: result.action,
       // Shown on the same result card as a student's: the role in place of the class, the staff number in place of the admission number.
-      student: { id: key, name, admissionNumber: person.number, className: person.role, photo: null },
+      student: { id: key, name, admissionNumber: person.number, className: person.role, photo: person.photo },
       time,
       clockIn: result.inAt ? timeAt(result.inAt) : null,
       clockOut: result.outAt ? timeAt(result.outAt) : null,
@@ -189,7 +198,7 @@ export class StaffClockService {
       const inAt = toDate(c.clockInAt);
       const outAt = toDate(c.clockOutAt);
       const [firstName, ...rest] = String(c.name ?? '').split(' ');
-      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late });
+      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', photo: null, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late });
     }
     const arrived = rows.filter((r) => r.clockIn || r.clockOut);
     return {

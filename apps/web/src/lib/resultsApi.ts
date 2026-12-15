@@ -5,6 +5,7 @@ export interface SheetStudent {
   firstName: string
   lastName: string
   admissionNumber: string
+  photo?: string | null
   ca: number | null
   exam: number | null
   total: number | null

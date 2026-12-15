@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Alert, Box, Button, ButtonBase, Checkbox, FormControlLabel, Paper, Stack, Switch, TextField, Typography } from '@mui/material'
 import { CakeOutlined as CakeIcon } from '@mui/icons-material'
 import { Automations, BirthdayGreetings as Settings, getAutomations, getSmsSettings, saveAutomations } from '../lib/messagesApi'
+import StudentAvatar from './StudentAvatar'
 import { brand } from '../theme'
 
 const dayLabel = (iso: string, today: string) => {
@@ -100,10 +101,13 @@ export default function BirthdayGreetings() {
                 {data.upcoming.map((u, i) => {
                   const reach = [u.onParentPage && 'parent page', form.email && u.hasEmail && 'email', form.sms && smsReady && u.hasPhone && 'SMS'].filter(Boolean)
                   return (
-                    <Stack key={i} direction="row" justifyContent="space-between" spacing={2} sx={{ px: 1.75, py: 1, borderTop: i ? `1px solid ${brand.border}` : 'none' }}>
+                    <Stack key={i} direction="row" justifyContent="space-between" alignItems="center" spacing={2} sx={{ px: 1.75, py: 1, borderTop: i ? `1px solid ${brand.border}` : 'none' }}>
+                      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+                      <StudentAvatar src={u.photo} firstName={u.studentName.split(' ')[0]} lastName={u.studentName.split(' ').slice(-1)[0]} size={32} />
                       <Typography sx={{ fontSize: '14px' }}>
                         <Box component="span" sx={{ fontWeight: u.date === today ? 700 : 400 }}>{dayLabel(u.date, today)}</Box> · {u.studentName} <Box component="span" sx={{ color: brand.subtle }}>· {u.className}</Box>
                       </Typography>
+                      </Stack>
                       <Typography sx={{ fontSize: '12.5px', color: reach.length ? brand.muted : '#9b2a22', textAlign: 'right' }}>
                         {reach.length ? `By ${reach.join(', ')}` : 'No way to reach this family'}
                       </Typography>

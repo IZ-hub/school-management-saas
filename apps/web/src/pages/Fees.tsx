@@ -32,6 +32,7 @@ import { api } from '../lib/api'
 import { TERM_LABEL, Term } from '../lib/examsApi'
 import { ClassFees, FeeItem, FeeStatus, FeesOverview, Receipt, getOverview, naira, parseNaira, saveSchedule, deleteSchedule } from '../lib/feesApi'
 import { ReceiptDialog, RecordPaymentDialog, StatementDialog, StatusBadge, TermPicker, longDate, previousTerm, useTermSession } from '../components/FeesKit'
+import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 
 interface ClassRow { id: string; name: string; status?: string; createdAt?: unknown }
@@ -247,6 +248,7 @@ export default function Fees() {
                   {shown.slice(0, 300).map((s, i) => (
                     <ButtonBase key={s.id} role="listitem" onClick={() => setStatementFor(s.id)}
                       sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: 2, px: { xs: 1.5, sm: 2 }, py: 1.1, textAlign: 'left', borderTop: i ? `1px solid ${brand.border}` : 'none', '&:hover': { bgcolor: '#fbfaf7' } }}>
+                      <StudentAvatar src={s.photo} firstName={s.firstName} lastName={s.lastName} size={38} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography noWrap sx={{ fontSize: '14.5px', fontWeight: 600 }}>{s.firstName} {s.lastName}</Typography>
                         <Typography noWrap sx={{ fontSize: '12px', color: brand.subtle }}>{[className(s.classId), s.admissionNumber].filter(Boolean).join(' · ')}</Typography>

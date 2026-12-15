@@ -9,6 +9,7 @@ export interface RegisterStudent {
   firstName: string
   lastName: string
   admissionNumber: string
+  photo?: string | null
   status: AttendanceStatus | null
   /** Gate scan times, when the school uses ID cards at the gate. */
   clockIn?: unknown

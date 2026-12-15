@@ -3,6 +3,7 @@ import { FirebaseService } from '../../firebase/firebase.service';
 import { getOwnedDoc } from '../../common/tenant';
 import { CreateTeacherDto } from './dto/create-teacher.dto';
 import { UpdateTeacherDto } from './dto/update-teacher.dto';
+import { StudentPhotoDto as PhotoDto } from '../students/dto/student-photo.dto';
 import { countOf } from '../../common/aggregate';
 import { readDateOfBirth, readGender } from '../students/students.service';
 
@@ -79,6 +80,25 @@ export class TeachersService {
     if (!seesPay) delete dto.salary;
     await doc.ref.update({ ...dto, updatedAt: new Date() });
     return view(id, { ...doc.data(), ...dto }, seesPay);
+  }
+
+  /**
+   * A staff photo. As with students, the small thumbnail rides on the teacher record so lists show faces
+   * without extra reads; the full photo has its own document, read only for ID cards.
+   */
+  async setPhoto(schoolId: string, id: string, dto: PhotoDto) {
+    const doc = await getOwnedDoc(this.col, id, schoolId, 'Teacher not found');
+    const now = new Date();
+    await this.firebase.firestore.collection('teacherPhotos').doc(id).set({ schoolId, photo: dto.photo, updatedAt: now });
+    await doc.ref.update({ photoThumb: dto.thumb, photoAt: now, updatedAt: now });
+    return { photo: dto.photo, photoThumb: dto.thumb };
+  }
+
+  async removePhoto(schoolId: string, id: string) {
+    const doc = await getOwnedDoc(this.col, id, schoolId, 'Teacher not found');
+    await this.firebase.firestore.collection('teacherPhotos').doc(id).delete();
+    await doc.ref.update({ photoThumb: null, photoAt: null, updatedAt: new Date() });
+    return { photo: null, photoThumb: null };
   }
 
   async remove(schoolId: string, id: string) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { ChangeEvent, useEffect, useRef, useState } from 'react'
 import {
   Box,
   Typography,
@@ -30,6 +30,7 @@ import {
   Edit as EditIcon,
   Delete as DeleteIcon,
   FileUpload as ImportIcon,
+  PhotoCameraOutlined as CameraIcon,
 } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { BadgeOutlined as BadgeIcon } from '@mui/icons-material'
@@ -38,6 +39,8 @@ import { useAuthStore } from '../store/authStore'
 import { ADMIN_ROLES, PAYROLL_ROLES } from '../lib/roles'
 import BulkImportDialog, { ColumnDef } from '../components/BulkImportDialog'
 import DateOfBirthField from '../components/DateOfBirthField'
+import StudentAvatar from '../components/StudentAvatar'
+import { makeStudentPhoto, removeTeacherPhoto, setTeacherPhoto } from '../lib/studentPhoto'
 
 interface Teacher {
   id: string
@@ -53,8 +56,12 @@ interface Teacher {
   department?: string | null
   joiningDate?: string | null
   salary?: number | null
+  photoThumb?: string | null
   status: string
 }
+
+/** The photo in the form: what is on file, a new one picked, or removed. */
+type PhotoState = { kind: 'keep'; thumb: string | null } | { kind: 'new'; photo: string; thumb: string } | { kind: 'remove' }
 
 const emptyForm = {
   firstName: '',
@@ -82,6 +89,10 @@ export default function Teachers() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [importOpen, setImportOpen] = useState(false)
+  const [photo, setPhoto] = useState<PhotoState>({ kind: 'keep', thumb: null })
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const photoShown = photo.kind === 'new' ? photo.thumb : photo.kind === 'keep' ? photo.thumb : null
   const role = useAuthStore((st) => st.user?.role) ?? ''
   const seesPay = PAYROLL_ROLES.includes(role)
 
@@ -127,6 +138,7 @@ export default function Teachers() {
   const openCreateDialog = () => {
     setEditingId(null)
     setForm(emptyForm)
+    setPhoto({ kind: 'keep', thumb: null })
     setFormError('')
     setDialogOpen(true)
   }
@@ -147,6 +159,7 @@ export default function Teachers() {
       joiningDate: teacher.joiningDate || '',
       salary: teacher.salary != null ? String(teacher.salary) : '',
     })
+    setPhoto({ kind: 'keep', thumb: teacher.photoThumb ?? null })
     setFormError('')
     setDialogOpen(true)
   }
@@ -163,10 +176,21 @@ export default function Teachers() {
         joiningDate: form.joiningDate || undefined,
         salary: form.salary ? Number(form.salary) : undefined,
       }
-      if (editingId) {
-        await api.patch(`/teachers/${editingId}`, payload)
-      } else {
-        await api.post('/teachers', payload)
+      const id: string = editingId
+        ? (await api.patch(`/teachers/${editingId}`, payload), editingId)
+        : (await api.post('/teachers', payload)).data.data.id
+      if (photo.kind === 'new') {
+        try {
+          await setTeacherPhoto(id, photo)
+        } catch (err: any) {
+          // The teacher is saved; only the photo failed, so keep the dialog open on the edit view.
+          setEditingId(id)
+          setFormError(`The teacher was saved, but the photo wasn't: ${err.response?.data?.message || 'try again'}.`)
+          fetchTeachers(search)
+          return
+        }
+      } else if (photo.kind === 'remove') {
+        await removeTeacherPhoto(id)
       }
       setDialogOpen(false)
       fetchTeachers(search)
@@ -174,6 +198,21 @@ export default function Teachers() {
       setFormError(err.response?.data?.message || 'Failed to save teacher')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const pickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setPhotoBusy(true)
+    try {
+      setPhoto({ kind: 'new', ...(await makeStudentPhoto(file)) })
+      setFormError('')
+    } catch (err: any) {
+      setFormError(err.message)
+    } finally {
+      setPhotoBusy(false)
     }
   }
 
@@ -263,7 +302,10 @@ export default function Teachers() {
                 <TableRow key={teacher.id} hover>
                   <TableCell>{teacher.employeeNumber}</TableCell>
                   <TableCell>
-                    {teacher.firstName} {teacher.lastName}
+                    <Stack direction="row" spacing={1.25} alignItems="center">
+                      <StudentAvatar src={teacher.photoThumb} firstName={teacher.firstName} lastName={teacher.lastName} size={32} />
+                      <span>{teacher.firstName} {teacher.lastName}</span>
+                    </Stack>
                   </TableCell>
                   <TableCell>{teacher.email}</TableCell>
                   <TableCell>{teacher.phone}</TableCell>
@@ -303,6 +345,20 @@ export default function Teachers() {
               {formError}
             </Alert>
           )}
+          <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 1, mb: 1 }}>
+            <StudentAvatar src={photoShown} firstName={form.firstName} lastName={form.lastName} size={84} />
+            <Box>
+              <Typography sx={{ fontSize: '0.85rem', color: 'text.secondary', mb: 0.75 }}>Photo</Typography>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Button size="small" variant="outlined" startIcon={photoBusy ? <CircularProgress size={14} /> : <CameraIcon />} disabled={photoBusy} onClick={() => photoInput.current?.click()}>
+                  {photoShown ? 'Change photo' : 'Take or upload photo'}
+                </Button>
+                {photoShown && <Button size="small" color="error" onClick={() => setPhoto({ kind: 'remove' })}>Remove</Button>}
+              </Stack>
+              <Typography sx={{ fontSize: '12px', color: 'text.secondary', mt: 0.5 }}>It shows on their ID card, at the gate and on birthday wishes.</Typography>
+            </Box>
+            <input ref={photoInput} type="file" accept="image/*" hidden onChange={pickPhoto} />
+          </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 1 }}>
             <TextField
               fullWidth
@@ -415,7 +471,7 @@ export default function Teachers() {
             variant="contained"
             onClick={handleSave}
             disabled={
-              saving ||
+              saving || photoBusy ||
               !form.firstName ||
               !form.lastName ||
               !form.dateOfBirth ||

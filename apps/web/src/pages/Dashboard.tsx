@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Box, ButtonBase, Grid, IconButton, LinearProgress, Skeleton, Snackbar, Stack, Tooltip, Typography } from '@mui/material'
+import { AvatarGroup, Box, ButtonBase, Grid, IconButton, LinearProgress, Skeleton, Snackbar, Stack, Tooltip, Typography } from '@mui/material'
 import {
   PeopleOutlined as PeopleIcon,
   SchoolOutlined as SchoolIcon,
@@ -22,6 +22,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
+import StudentAvatar from '../components/StudentAvatar'
 import { Area, areas, brand } from '../theme'
 import StudentsByClass from '../components/StudentsByClass'
 import { countdown } from '../lib/examsApi'
@@ -266,11 +267,20 @@ const DAY_CODE: (Day | null)[] = [null, 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'
 /** What's happening today: registers, the next exam, and (for teachers) their lessons. */
 interface Celebrations {
   today: string
-  birthdays: { name: string; role: string; date: string; inDays: number }[]
-  firstIn: { name: string; role: string; time: string } | null
+  birthdays: { name: string; role: string; date: string; inDays: number; photo?: string | null }[]
+  firstIn: { name: string; role: string; time: string; photo?: string | null } | null
 }
 
 /** "Ada", "Ada and Bayo", "Ada, Bayo and 2 others" */
+/** Up to three faces, overlapping, for the people in a celebration row. */
+function Faces({ people }: { people: { name: string; photo?: string | null }[] }) {
+  return (
+    <AvatarGroup max={3} sx={{ flexShrink: 0, '& .MuiAvatar-root': { width: 32, height: 32, fontSize: 12, borderWidth: 2 } }}>
+      {people.map((p, i) => <StudentAvatar key={i} src={p.photo} firstName={p.name.split(' ')[0]} lastName={p.name.split(' ').slice(-1)[0]} size={32} />)}
+    </AvatarGroup>
+  )
+}
+
 const joinNames = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} ${names.length - 2 === 1 ? 'other' : 'others'}`
 
@@ -301,12 +311,12 @@ function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: bo
   const todays = week ? week.lessons.filter((l) => l.day === code).sort((a, b) => periodIndex(a.periodId) - periodIndex(b.periodId)) : []
   const at = stats.attendanceToday
 
-  const Row = ({ area, icon, title, sub, to }: { area: Area; icon: ReactNode; title: ReactNode; sub: ReactNode; to?: string }) => (
+  const Row = ({ area, icon, title, sub, to, lead }: { area: Area; icon: ReactNode; title: ReactNode; sub: ReactNode; to?: string; lead?: ReactNode }) => (
     <ButtonBase
       onClick={() => to && navigate(to)} disabled={!to}
       sx={{ width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, textAlign: 'left', py: 1, px: 1, borderRadius: '10px', '&:hover': { bgcolor: to ? '#f7f6f1' : 'transparent' } }}
     >
-      <AreaIcon area={area} size={32}>{icon}</AreaIcon>
+      {lead ?? <AreaIcon area={area} size={32}>{icon}</AreaIcon>}
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography sx={{ fontSize: '14px', fontWeight: 600, color: brand.text }}>{title}</Typography>
         <Typography sx={{ fontSize: '12.5px', color: brand.muted }}>{sub}</Typography>
@@ -343,16 +353,17 @@ function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: bo
         )}
         {birthdaysToday.length > 0 ? (
           <Row
-            area="teachers" icon={<CakeIcon />}
+            area="teachers" icon={<CakeIcon />} lead={<Faces people={birthdaysToday} />}
             title={`🎂 Happy birthday, ${joinNames(birthdaysToday.map((b) => b.name))}!`}
             sub={birthdaysSoon.length ? `Coming up: ${soonText}` : 'Wish them a lovely day.'}
           />
         ) : birthdaysSoon.length > 0 ? (
-          <Row area="teachers" icon={<CakeIcon />} title="Birthdays this week" sub={soonText} />
+          <Row area="teachers" icon={<CakeIcon />} lead={birthdaysSoon.some((b) => b.photo) ? <Faces people={birthdaysSoon} /> : undefined} title="Birthdays this week" sub={soonText} />
         ) : null}
         {cel?.firstIn ? (
           <Row
             area="attendance" icon={<FirstInIcon />} to="/staff-attendance"
+            lead={cel.firstIn.photo ? <StudentAvatar src={cel.firstIn.photo} firstName={cel.firstIn.name.split(' ')[0]} lastName={cel.firstIn.name.split(' ').slice(-1)[0]} size={32} /> : undefined}
             title={`First in today: ${cel.firstIn.name}`}
             sub={`${cel.firstIn.role ? `${cel.firstIn.role} · ` : ''}clocked in at ${cel.firstIn.time}`}
           />

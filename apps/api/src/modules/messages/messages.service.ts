@@ -3,6 +3,9 @@ import { FirebaseService } from '../../firebase/firebase.service';
 import { open, seal } from '../../common/secret-box';
 import { schoolToday } from '../../common/school-date';
 import { JwtPayload } from '../../common/decorators/current-user.decorator';
+import { loadBillingState } from '../../common/billing';
+import { sendMail } from '../../common/mailer';
+import { esc } from '../../common/platform-mail';
 import { FeesService } from '../fees/fees.service';
 import { TermiiClient } from './termii.client';
 import { Audience, ComposeDto } from './dto/messages.dto';
@@ -26,14 +29,35 @@ export function render(text: string, v: { parent: string; student: string; class
   return text.replace(/\{(parent|student|class|balance|school)\}/gi, (_, k: string) => v[k.toLowerCase() as keyof typeof v]);
 }
 
-interface Recipient {
+const isEmail = (v: unknown): v is string => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+export interface Recipient {
   studentId: string;
   studentName: string;
   className: string;
   parentUserIds: string[];
   parentName: string;
   phone: string | null;
+  /** Parent account emails, or the email on the student's record when no parent has an account. */
+  emails: string[];
   balance: number | null;
+}
+
+type Status = { status: string; error?: string; messageId?: string | null };
+
+/** How one message goes out: who it is from in the history, and which channels to use besides the parent page. */
+export interface Delivery {
+  text: string;
+  sms: boolean;
+  email: boolean;
+  /** Email subject; {student} and the other merge fields work here too. */
+  subject?: string;
+  audience: string;
+  classIds?: string[];
+  by: string;
+  byName: string;
+  /** Set for automatic messages, e.g. 'BIRTHDAY'. */
+  automation?: string;
 }
 
 @Injectable()
@@ -87,6 +111,22 @@ export class MessagesService {
   private async recipients(schoolId: string, user: JwtPayload, audience: Audience, classIds: string[] = []): Promise<Recipient[]> {
     if (user.role === 'ACCOUNTANT' && audience !== 'OWING') throw new ForbiddenException('Accountants can send fee reminders only.');
     if (audience === 'CLASSES' && classIds.length === 0) throw new BadRequestException('Choose at least one class.');
+    let balances: Map<string, number> | undefined;
+    let absent: Set<string> | undefined;
+    if (audience === 'OWING') {
+      const o = await this.fees.overview(schoolId);
+      balances = new Map(o.students.filter((s) => s.balance > 0).map((s) => [s.id, s.balance]));
+    }
+    if (audience === 'ABSENT_TODAY') {
+      const marks = await this.db.collection('attendance').where('schoolId', '==', schoolId).where('date', '==', schoolToday()).get();
+      absent = new Set(marks.docs.filter((m) => m.data().status === 'ABSENT').map((m) => m.data().studentId));
+    }
+    return this.families(schoolId, { classIds, balances, keep: (id) => (!balances || balances.has(id)) && (!absent || absent.has(id)) });
+  }
+
+  /** The families of active students in active classes, with how to reach each one. `keep` narrows the students. */
+  async families(schoolId: string, opts: { classIds?: string[]; balances?: Map<string, number>; keep?: (id: string, student: FirebaseFirestore.DocumentData) => boolean } = {}): Promise<Recipient[]> {
+    const classIds = opts.classIds ?? [];
     const [studentSnap, classSnap, parentSnap] = await Promise.all([
       this.db.collection('students').where('schoolId', '==', schoolId).get(),
       this.db.collection('classes').where('schoolId', '==', schoolId).get(),
@@ -96,18 +136,7 @@ export class MessagesService {
     if (classIds.some((c) => !classes.has(c))) throw new BadRequestException("One of the chosen classes wasn't found.");
     let students = studentSnap.docs.filter((d) => d.data().status !== 'INACTIVE' && classes.has(d.data().classId));
     if (classIds.length) students = students.filter((d) => classIds.includes(d.data().classId));
-
-    let balances = new Map<string, number>();
-    if (audience === 'OWING') {
-      const o = await this.fees.overview(schoolId);
-      balances = new Map(o.students.filter((s) => s.balance > 0).map((s) => [s.id, s.balance]));
-      students = students.filter((d) => balances.has(d.id));
-    }
-    if (audience === 'ABSENT_TODAY') {
-      const marks = await this.db.collection('attendance').where('schoolId', '==', schoolId).where('date', '==', schoolToday()).get();
-      const absent = new Set(marks.docs.filter((m) => m.data().status === 'ABSENT').map((m) => m.data().studentId));
-      students = students.filter((d) => absent.has(d.id));
-    }
+    if (opts.keep) students = students.filter((d) => opts.keep!(d.id, d.data()));
 
     const parentsOf = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
     for (const p of parentSnap.docs) {
@@ -119,6 +148,7 @@ export class MessagesService {
         const s = d.data();
         const parents = parentsOf.get(d.id) ?? [];
         const phone = normalisePhone(parents.find((p) => normalisePhone(p.data().phone))?.data().phone) ?? normalisePhone(s.parentPhone);
+        const parentEmails = [...new Set(parents.map((p) => p.data().email).filter(isEmail).map((e) => e.trim().toLowerCase()))];
         return {
           studentId: d.id,
           studentName: `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim(),
@@ -126,7 +156,8 @@ export class MessagesService {
           parentUserIds: parents.map((p) => p.id),
           parentName: parents[0]?.data().firstName ?? s.parentName?.split(' ')[0] ?? 'Parent',
           phone,
-          balance: balances.get(d.id) ?? null,
+          emails: parentEmails.length ? parentEmails : isEmail(s.parentEmail) ? [s.parentEmail.trim().toLowerCase()] : [],
+          balance: opts.balances?.get(d.id) ?? null,
         };
       })
       .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }) || a.studentName.localeCompare(b.studentName));
@@ -137,8 +168,12 @@ export class MessagesService {
   }
 
   private async schoolName(schoolId: string) {
-    const d = await this.db.collection('schools').doc(schoolId).get();
-    return d.exists ? String(d.data()!.name ?? '') : '';
+    return (await this.school(schoolId)).name;
+  }
+
+  private async school(schoolId: string) {
+    const d = (await this.db.collection('schools').doc(schoolId).get()).data() ?? {};
+    return { name: String(d.name ?? ''), email: isEmail(d.email) ? d.email.trim() : undefined };
   }
 
   async preview(schoolId: string, user: JwtPayload, dto: ComposeDto) {
@@ -146,6 +181,7 @@ export class MessagesService {
     const school = await this.schoolName(schoolId);
     const sample = list[0] ? render(dto.text, this.vars(list[0], school)) : render(dto.text, { parent: 'Ngozi', student: 'Chioma', class: 'JSS1', balance: '₦50,000', school });
     const withPhone = list.filter((r) => r.phone).length;
+    const withEmail = list.filter((r) => r.emails.length).length;
     return {
       students: list.length,
       onParentPage: list.filter((r) => r.parentUserIds.length).length,
@@ -154,64 +190,97 @@ export class MessagesService {
       pages: smsPages(sample),
       smsTotal: withPhone * smsPages(sample),
       smsAvailable: (await this.sms(schoolId)) !== null,
+      withEmail,
+      withoutEmail: list.length - withEmail,
       sample,
       tooMany: list.length > MAX_RECIPIENTS,
     };
   }
 
-  /** Saves the message (it shows on each parent's page) and, if asked, texts each family. */
+  /** Saves the message (it shows on each parent's page) and, if asked, texts and emails each family. */
   async send(schoolId: string, user: JwtPayload, dto: ComposeDto) {
     const list = await this.recipients(schoolId, user, dto.audience, dto.classIds);
     if (list.length === 0) throw new BadRequestException('Nobody matches. Choose a different group.');
     if (list.length > MAX_RECIPIENTS) throw new BadRequestException(`You can message up to ${MAX_RECIPIENTS} families at once. Choose fewer classes.`);
-    const sms = dto.sms ? await this.sms(schoolId) : null;
-    if (dto.sms && !sms) throw new BadRequestException('Set up SMS in School settings first, or send to parent pages only.');
-
-    const [school, me] = await Promise.all([this.schoolName(schoolId), this.db.collection('users').doc(user.sub).get()]);
+    if (dto.sms && !(await this.sms(schoolId))) throw new BadRequestException('Set up SMS in School settings first, or send to parent pages only.');
+    const me = await this.db.collection('users').doc(user.sub).get();
     const byName = me.exists ? `${me.data()!.firstName ?? ''} ${me.data()!.lastName ?? ''}`.trim() : user.email;
+    return this.deliver(schoolId, list, {
+      text: dto.text, sms: dto.sms, email: !!dto.email, subject: dto.subject?.trim() || undefined,
+      audience: dto.audience, classIds: dto.classIds ?? [], by: user.sub, byName,
+    });
+  }
+
+  /**
+   * Sends one message to a list of families: it always shows on the parent page, and goes by SMS
+   * (the school's Termii account) and email when asked. Records each delivery so problems can be followed up.
+   */
+  async deliver(schoolId: string, list: Recipient[], d: Delivery) {
+    const sms = d.sms ? await this.sms(schoolId) : null;
+    const school = await this.school(schoolId);
+    // A demo school's parents are made up: never email them.
+    const email = d.email && !(await loadBillingState(this.db, schoolId)).demo;
+    const subject = d.subject || `A message from ${school.name || 'your school'}`;
     const now = new Date();
     const msgRef = this.db.collection('messages').doc();
     const deliveries = this.db.collection('messageDeliveries');
 
-    let sent = 0, failed = 0, skipped = 0;
-    const results: { r: Recipient; text: string; sms: { status: string; error?: string; messageId?: string | null } }[] = [];
-    // Send a few at a time so a large class doesn't take minutes, without flooding the provider.
+    const n = { sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 } };
+    const results: { r: Recipient; text: string; sms: Status; email: Status }[] = [];
+    // Send a few at a time so a large class doesn't take minutes, without flooding the providers.
     const queue = [...list];
     const worker = async () => {
       for (let r = queue.shift(); r; r = queue.shift()) {
-        const text = render(dto.text, this.vars(r, school));
-        let status: { status: string; error?: string; messageId?: string | null } = { status: 'NOT_REQUESTED' };
+        const v = this.vars(r, school.name);
+        const text = render(d.text, v);
+        let smsStatus: Status = { status: 'NOT_REQUESTED' };
         if (sms) {
-          if (!r.phone) { status = { status: 'NO_PHONE' }; skipped++; }
+          if (!r.phone) { smsStatus = { status: 'NO_PHONE' }; n.sms.skipped++; }
           else {
-            try { status = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, text)).messageId }; sent++; }
-            catch (err) { status = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; failed++; }
+            try { smsStatus = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, text)).messageId }; n.sms.sent++; }
+            catch (err) { smsStatus = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; n.sms.failed++; }
           }
         }
-        results.push({ r, text, sms: status });
+        let emailStatus: Status = { status: 'NOT_REQUESTED' };
+        if (email) {
+          if (!r.emails.length) { emailStatus = { status: 'NO_EMAIL' }; n.email.skipped++; }
+          else {
+            const subj = render(subject, v);
+            const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d2a24;max-width:560px">`
+              + `<p style="white-space:pre-line">${esc(text)}</p>`
+              + `<p style="color:#6b7a72;font-size:12px;margin-top:24px">Sent by ${esc(school.name)} through School Precise. You can also read your school's messages on your parent page.</p></div>`;
+            const oks = await Promise.all(r.emails.map((to) => sendMail(to, subj, text, html, { fromName: school.name, replyTo: school.email })));
+            if (oks.some(Boolean)) { emailStatus = { status: 'SENT' }; n.email.sent++; }
+            else { emailStatus = { status: 'FAILED', error: 'The email could not be sent.' }; n.email.failed++; }
+          }
+        }
+        results.push({ r, text, sms: smsStatus, email: emailStatus });
       }
     };
     await Promise.all(Array.from({ length: 5 }, worker));
 
     for (let i = 0; i < results.length; i += 400) {
       const batch = this.db.batch();
-      for (const { r, text, sms: s } of results.slice(i, i + 400)) {
+      for (const x of results.slice(i, i + 400)) {
         batch.set(deliveries.doc(), {
-          schoolId, messageId: msgRef.id, studentId: r.studentId, studentName: r.studentName, className: r.className,
-          parentUserIds: r.parentUserIds, phone: r.phone, text, sms: s, createdAt: now,
+          schoolId, messageId: msgRef.id, studentId: x.r.studentId, studentName: x.r.studentName, className: x.r.className,
+          parentUserIds: x.r.parentUserIds, phone: x.r.phone, emails: x.r.emails, text: x.text, sms: x.sms, email: x.email, createdAt: now,
         });
       }
       await batch.commit();
     }
-    const counts = { students: list.length, onParentPage: list.filter((r) => r.parentUserIds.length).length, sms: { sent, failed, skipped } };
-    await msgRef.set({ schoolId, text: dto.text, audience: dto.audience, classIds: dto.classIds ?? [], sms: !!sms, by: user.sub, byName, createdAt: now, counts });
+    const counts = { students: list.length, onParentPage: list.filter((r) => r.parentUserIds.length).length, sms: n.sms, email: n.email };
+    await msgRef.set({
+      schoolId, text: d.text, audience: d.audience, classIds: d.classIds ?? [], sms: !!sms, email, by: d.by, byName: d.byName,
+      ...(d.automation ? { automation: d.automation } : {}), createdAt: now, counts,
+    });
     return { id: msgRef.id, counts };
   }
 
   async history(schoolId: string) {
     const snap = await this.db.collection('messages').where('schoolId', '==', schoolId).get();
     return snap.docs
-      .map((d) => ({ id: d.id, text: d.data().text, audience: d.data().audience, classIds: d.data().classIds, sms: d.data().sms, byName: d.data().byName, createdAt: d.data().createdAt, counts: d.data().counts }))
+      .map((d) => ({ id: d.id, text: d.data().text, audience: d.data().audience, classIds: d.data().classIds, sms: d.data().sms, email: !!d.data().email, automation: d.data().automation ?? null, byName: d.data().byName, createdAt: d.data().createdAt, counts: d.data().counts }))
       .sort((a, b) => (b.createdAt?.valueOf?.() ?? 0) - (a.createdAt?.valueOf?.() ?? 0))
       .slice(0, 100);
   }
@@ -221,8 +290,15 @@ export class MessagesService {
     const snap = await this.db.collection('messageDeliveries').where('schoolId', '==', schoolId).where('messageId', '==', messageId).get();
     return snap.docs
       .map((d) => d.data())
-      .filter((d) => d.sms?.status === 'FAILED' || d.sms?.status === 'NO_PHONE')
-      .map((d) => ({ studentName: d.studentName, className: d.className, phone: d.phone, status: d.sms.status, error: d.sms.error ?? null }));
+      .filter((d) => d.sms?.status === 'FAILED' || d.sms?.status === 'NO_PHONE' || d.email?.status === 'FAILED' || d.email?.status === 'NO_EMAIL')
+      .map((d) => {
+        const smsBad = d.sms?.status === 'FAILED' || d.sms?.status === 'NO_PHONE';
+        return {
+          studentName: d.studentName, className: d.className, phone: d.phone,
+          status: smsBad ? d.sms.status : d.email.status, error: (smsBad ? d.sms.error : d.email?.error) ?? null,
+          emailStatus: d.email?.status ?? null,
+        };
+      });
   }
 
   /** A parent's inbox: messages sent about any of their children, newest first. */

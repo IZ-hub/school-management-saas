@@ -103,7 +103,7 @@ describe('Messages to parents (e2e)', () => {
     await connect();
     termii.failFor.add('2348059990000');
     const res = (await owner.post('/api/v1/messages', { audience: 'ALL', text, sms: true }).expect(201)).body.data;
-    expect(res.counts).toEqual({ students: 4, onParentPage: 2, sms: { sent: 2, failed: 1, skipped: 1 } });
+    expect(res.counts).toEqual({ students: 4, onParentPage: 2, sms: { sent: 2, failed: 1, skipped: 1 }, email: { sent: 0, failed: 0, skipped: 0 } });
     expect(termii.sent.map((m) => [m.to, m.from])).toEqual([['2348031112222', 'Greenfield'], ['2348031112222', 'Greenfield']]);
     expect(termii.sent.map((m) => m.sms).sort()).toEqual([
       'Dear Ngozi, Chioma in JSS1: school resumes Monday. Greenfield Academy',

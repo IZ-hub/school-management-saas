@@ -19,12 +19,13 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { SendOutlined as SendIcon, SmsOutlined as SmsIcon, WebOutlined as PageIcon } from '@mui/icons-material'
+import { EmailOutlined as EmailIcon, SendOutlined as SendIcon, SmsOutlined as SmsIcon, WebOutlined as PageIcon } from '@mui/icons-material'
 import { api } from '../lib/api'
 import { classLabels } from '../lib/classLabels'
 import { toDate } from '../lib/attendanceApi'
 import { AUDIENCE_LABEL, Audience, Preview, SentMessage, TEMPLATES, listMessages, messageProblems, previewMessage, sendMessage } from '../lib/messagesApi'
 import { useAuthStore } from '../store/authStore'
+import BirthdayGreetings from '../components/BirthdayGreetings'
 import { brand } from '../theme'
 
 interface ClassRow { id: string; name: string; status?: string; createdAt?: unknown }
@@ -33,6 +34,12 @@ const errorText = (err: any, fallback: string) => {
   const msg = err?.response?.data?.message
   return Array.isArray(msg) ? msg[0] : msg || fallback
 }
+
+const STATUS_TEXT: Record<string, string> = { NO_PHONE: 'No phone number', NO_EMAIL: 'No email address' }
+
+/** Families an SMS or email didn't reach. Older messages have no email counts. */
+const notDelivered = (m: SentMessage) =>
+  Math.max(m.sms ? m.counts.sms.failed + m.counts.sms.skipped : 0, m.email && m.counts.email ? m.counts.email.failed + m.counts.email.skipped : 0)
 
 export default function Messages() {
   const navigate = useNavigate()
@@ -43,6 +50,8 @@ export default function Messages() {
   const [classIds, setClassIds] = useState<string[]>(params.get('class') ? [params.get('class')!] : [])
   const [text, setText] = useState(params.get('audience') === 'ABSENT_TODAY' ? TEMPLATES[1].text : '')
   const [sms, setSms] = useState(false)
+  const [email, setEmail] = useState(false)
+  const [subject, setSubject] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [history, setHistory] = useState<SentMessage[] | null>(null)
@@ -82,11 +91,13 @@ export default function Messages() {
   const send = async () => {
     setSending(true)
     try {
-      const res = await sendMessage({ audience, classIds: classIds.length ? classIds : undefined, text, sms })
+      const res = await sendMessage({ audience, classIds: classIds.length ? classIds : undefined, text, sms, email, subject: email && subject.trim() ? subject.trim() : undefined })
       const s = res.counts.sms
-      setNotice(`Sent to ${res.counts.students} ${res.counts.students === 1 ? 'family' : 'families'}${sms ? ` · ${s.sent} SMS delivered${s.failed ? `, ${s.failed} failed` : ''}${s.skipped ? `, ${s.skipped} without a phone` : ''}` : ''}`)
+      const e = res.counts.email
+      setNotice(`Sent to ${res.counts.students} ${res.counts.students === 1 ? 'family' : 'families'}${sms ? ` · ${s.sent} SMS delivered${s.failed ? `, ${s.failed} failed` : ''}${s.skipped ? `, ${s.skipped} without a phone` : ''}` : ''}${email && e ? ` · ${e.sent} emailed${e.failed ? `, ${e.failed} failed` : ''}${e.skipped ? `, ${e.skipped} without an email` : ''}` : ''}`)
       setConfirming(false)
       setText('')
+      setSubject('')
       loadHistory()
     } catch (err) {
       setPreviewError(errorText(err, 'Failed to send'))
@@ -102,7 +113,7 @@ export default function Messages() {
   return (
     <Box sx={{ flexGrow: 1, maxWidth: 980, mx: 'auto', px: { xs: 2, sm: 3, md: 4 }, py: { xs: 3, md: 4.5 } }}>
       <Typography variant="h4">Messages</Typography>
-      <Typography sx={{ color: brand.muted, fontSize: '14.5px', mb: 3 }}>Send news, fee reminders and absence alerts. Every message appears on the parent's page; SMS is optional.</Typography>
+      <Typography sx={{ color: brand.muted, fontSize: '14.5px', mb: 3 }}>Send news, fee reminders and absence alerts. Every message appears on the parent's page; email and SMS are optional.</Typography>
 
       <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 2 }}>
         <Stack spacing={2}>
@@ -140,10 +151,15 @@ export default function Messages() {
             <Stack direction="row" spacing={1} alignItems="center"><PageIcon sx={{ fontSize: 19, color: brand.green }} /><Typography sx={{ fontSize: '14px' }}>Parent page (always, free)</Typography></Stack>
             <FormControlLabel disabled={!preview?.smsAvailable} control={<Checkbox checked={sms} onChange={(e) => setSms(e.target.checked)} />}
               label={<Stack direction="row" spacing={0.75} alignItems="center"><SmsIcon sx={{ fontSize: 18 }} /><span>Also send by SMS</span></Stack>} />
+            <FormControlLabel control={<Checkbox checked={email} onChange={(e) => setEmail(e.target.checked)} />}
+              label={<Stack direction="row" spacing={0.75} alignItems="center"><EmailIcon sx={{ fontSize: 18 }} /><span>Also send by email</span></Stack>} />
             {preview && !preview.smsAvailable && !isAccountant && (
               <ButtonBase onClick={() => navigate('/settings')} sx={{ fontSize: '13px', color: brand.green, fontWeight: 600 }}>Set up SMS in School settings</ButtonBase>
             )}
           </Stack>
+          {email && (
+            <TextField label="Email subject (optional)" placeholder="A message from your school" value={subject} onChange={(e) => setSubject(e.target.value)} inputProps={{ maxLength: 120 }} size="small" />
+          )}
 
           {previewError && <Alert severity="error">{previewError}</Alert>}
           {preview && (
@@ -153,6 +169,7 @@ export default function Messages() {
                 {preview.students > 0 && (
                   <Box component="span" sx={{ fontWeight: 400, color: brand.muted }}>
                     {' '}· {preview.onParentPage} on their parent page{sms ? ` · ${preview.withPhone} by SMS (${preview.smsTotal} SMS pages)${preview.withoutPhone ? ` · ${preview.withoutPhone} without a phone` : ''}` : ''}
+                    {email ? ` · ${preview.withEmail} by email${preview.withoutEmail ? ` · ${preview.withoutEmail} without an email` : ''}` : ''}
                   </Box>
                 )}
               </Typography>
@@ -169,6 +186,8 @@ export default function Messages() {
         </Stack>
       </Paper>
 
+      {!isAccountant && <BirthdayGreetings />}
+
       <Paper sx={{ p: { xs: 2, sm: 2.5 } }}>
         <Typography component="h2" sx={{ fontSize: '15px', fontWeight: 700, mb: 1.5 }}>Sent</Typography>
         {!history ? null : history.length === 0 ? (
@@ -181,9 +200,10 @@ export default function Messages() {
                 <Typography sx={{ fontSize: '12.5px', color: brand.subtle, mt: 0.5 }}>
                   {toDate(m.createdAt)?.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })} · {m.byName} · {AUDIENCE_LABEL[m.audience]} · {m.counts.students} {m.counts.students === 1 ? 'family' : 'families'}
                   {m.sms && ` · ${m.counts.sms.sent} SMS sent`}
-                  {m.sms && (m.counts.sms.failed + m.counts.sms.skipped > 0) && (
+                  {m.email && m.counts.email && ` · ${m.counts.email.sent} emailed`}
+                  {notDelivered(m) > 0 && (
                     <ButtonBase onClick={() => messageProblems(m.id).then((rows) => setProblems({ msg: m, rows }))} sx={{ ml: 0.75, fontSize: 'inherit', color: '#9b2a22', fontWeight: 600, verticalAlign: 'baseline' }}>
-                      {m.counts.sms.failed + m.counts.sms.skipped} not delivered
+                      {notDelivered(m)} not delivered
                     </ButtonBase>
                   )}
                 </Typography>
@@ -198,7 +218,7 @@ export default function Messages() {
           <DialogTitle sx={{ fontWeight: 700 }}>Send to {preview.students} {preview.students === 1 ? 'family' : 'families'}?</DialogTitle>
           <DialogContent>
             <Typography sx={{ fontSize: '14px' }}>
-              It will appear on {preview.onParentPage} parent {preview.onParentPage === 1 ? 'page' : 'pages'}{sms ? `, and ${preview.smsTotal} SMS ${preview.smsTotal === 1 ? 'page is' : 'pages are'} charged to your Termii account` : ''}. Messages can't be unsent.
+              It will appear on {preview.onParentPage} parent {preview.onParentPage === 1 ? 'page' : 'pages'}{sms ? `, and ${preview.smsTotal} SMS ${preview.smsTotal === 1 ? 'page is' : 'pages are'} charged to your Termii account` : ''}{email ? `, and it will be emailed to ${preview.withEmail} ${preview.withEmail === 1 ? 'family' : 'families'}` : ''}. Messages can't be unsent.
             </Typography>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}>
@@ -210,15 +230,15 @@ export default function Messages() {
 
       {problems && (
         <Dialog open onClose={() => setProblems(null)} maxWidth="sm" fullWidth>
-          <DialogTitle sx={{ fontWeight: 700 }}>SMS not delivered</DialogTitle>
+          <DialogTitle sx={{ fontWeight: 700 }}>Not delivered</DialogTitle>
           <DialogContent>
             {problems.rows.map((p, i) => (
               <Stack key={i} direction="row" justifyContent="space-between" sx={{ py: 0.75, borderTop: i ? `1px solid ${brand.border}` : 'none' }}>
                 <Typography sx={{ fontSize: '14px' }}>{p.studentName} <Box component="span" sx={{ color: brand.subtle }}>· {p.className}</Box></Typography>
-                <Typography sx={{ fontSize: '13px', color: brand.muted }}>{p.status === 'NO_PHONE' ? 'No phone number' : `Failed: ${p.error ?? 'unknown'}`}</Typography>
+                <Typography sx={{ fontSize: '13px', color: brand.muted }}>{STATUS_TEXT[p.status] ?? `Failed: ${p.error ?? 'unknown'}`}{p.emailStatus === 'SENT' ? ' (email sent)' : ''}</Typography>
               </Stack>
             ))}
-            <Typography sx={{ fontSize: '12.5px', color: brand.subtle, mt: 1.5 }}>Add a parent phone on the Students page, or when giving parent access. The message is still on their parent page if they have one.</Typography>
+            <Typography sx={{ fontSize: '12.5px', color: brand.subtle, mt: 1.5 }}>Add a parent phone or email on the Students page, or when giving parent access. The message is still on their parent page if they have one.</Typography>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2.5 }}><Button onClick={() => setProblems(null)}>Close</Button></DialogActions>
         </Dialog>

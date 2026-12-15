@@ -34,18 +34,18 @@ describe('Dashboard celebrations', () => {
       '2026-12-30',
     );
     expect(list).toEqual([
-      { name: 'Bayo Ade', role: 'Teacher', date: '12-30', inDays: 0 },
-      { name: 'Ada Obi', role: 'Teacher · Sciences', date: '01-02', inDays: 3 },
+      { name: 'Bayo Ade', role: 'Teacher', date: '12-30', inDays: 0, photo: null },
+      { name: 'Ada Obi', role: 'Teacher · Sciences', date: '01-02', inDays: 3, photo: null },
     ]);
   });
 
   it('picks the earliest clock-in of the day', () => {
     const first = earliestClockIn([
       { name: 'Late Comer', role: 'Teacher', clockInAt: new Date('2026-12-15T07:30:00Z') },
-      { name: 'Early Bird', role: 'Security', clockInAt: new Date('2026-12-15T05:41:00Z') },
+      { name: 'Early Bird', role: 'Security', staffKey: 'O_o1', clockInAt: new Date('2026-12-15T05:41:00Z') },
       { name: 'Out Only', role: 'Driver', clockOutAt: new Date('2026-12-15T04:00:00Z') },
     ]);
-    expect(first).toEqual({ name: 'Early Bird', role: 'Security', time: '06:41' });
+    expect(first).toEqual({ name: 'Early Bird', role: 'Security', time: '06:41', staffKey: 'O_o1', photo: null });
     expect(earliestClockIn([])).toBeNull();
   });
 
@@ -88,7 +88,7 @@ describe('Dashboard celebrations', () => {
       db.seed('staffClock', `school-a__${today}__O_o1`, { schoolId: 'school-a', date: today, staffKey: 'O_o1', name: 'Sani Garba', role: 'Security', clockInAt: new Date(`${today}T05:02:00Z`) });
       db.seed('staffClock', `school-b__${today}__T_x`, { schoolId: 'school-b', date: today, staffKey: 'T_x', name: 'Elsewhere', role: 'Teacher', clockInAt: new Date(`${today}T04:00:00Z`) });
       data = (await get()).body.data;
-      expect(data.firstIn).toEqual({ name: 'Sani Garba', role: 'Security', time: '06:02' });
+      expect(data.firstIn).toMatchObject({ name: 'Sani Garba', role: 'Security', time: '06:02', photo: null });
     });
 
     it('is for staff only', async () => {

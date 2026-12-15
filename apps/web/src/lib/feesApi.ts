@@ -29,6 +29,7 @@ export interface StudentFees {
   lastName: string
   admissionNumber: string
   classId: string | null
+  photo?: string | null
   fees: number
   discount: number
   due: number
@@ -51,7 +52,7 @@ export interface Statement {
   term: Term
   session: string
   school: SchoolInfo
-  student: { id: string; firstName: string; lastName: string; admissionNumber: string; classId: string | null; className: string | null }
+  student: { id: string; firstName: string; lastName: string; admissionNumber: string; classId: string | null; className: string | null; photo?: string | null }
   items: FeeItem[]
   feesSet: boolean
   dueDate: string | null
@@ -90,6 +91,7 @@ export interface PaymentRow {
   studentName: string
   admissionNumber: string
   className: string | null
+  photo?: string | null
   amount: number
   method: Method
   reference: string | null

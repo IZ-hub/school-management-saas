@@ -9,6 +9,7 @@ import {
   MoreVert as MoreIcon,
 } from '@mui/icons-material'
 import Papa from 'papaparse'
+import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 import { StaffDay, getStaffDay, reissueStaffCard } from '../lib/gateApi'
 
@@ -123,6 +124,7 @@ export default function StaffAttendance() {
               const st = statusOf(r)
               return (
                 <Stack key={r.key} direction="row" alignItems="center" spacing={1.5} sx={{ px: { xs: 1.5, sm: 2.5 }, py: 1.25, borderTop: i ? `1px solid ${brand.border}` : 'none' }}>
+                  <StudentAvatar src={r.photo} firstName={r.firstName} lastName={r.lastName} size={38} />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography noWrap sx={{ fontWeight: 600, fontSize: '14.5px' }}>{r.firstName} {r.lastName}</Typography>
                     <Typography noWrap sx={{ fontSize: '12.5px', color: brand.muted }}>{[r.role, r.number].filter(Boolean).join(' · ')}</Typography>

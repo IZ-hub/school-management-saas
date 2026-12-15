@@ -52,6 +52,10 @@ export class DashboardService {
     if (!firstIn) {
       const snap = await db.collection('staffClock').where('schoolId', '==', schoolId).where('date', '==', today).get();
       firstIn = earliestClockIn(snap.docs.map((d) => d.data()));
+      if (firstIn?.staffKey?.startsWith('T_')) {
+        const t = await db.collection('teachers').doc(firstIn.staffKey.slice(2)).get();
+        if (t.exists && t.data()!.schoolId === schoolId) firstIn.photo = t.data()!.photoThumb ?? null;
+      }
       if (firstIn) {
         if (firstInCache.size > 500) firstInCache.clear();
         firstInCache.set(key, firstIn);

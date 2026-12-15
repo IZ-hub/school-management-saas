@@ -132,10 +132,10 @@ export class PaymentsService {
     ]);
     const classes = new Map(classSnap.docs.map((d) => [d.id, d.data().name]));
     const docs = paySnap.docs.filter((d) => !query.studentId || d.data().studentId === query.studentId);
-    // Payments recorded before names were stored on them: look up just those students.
-    const missing = [...new Set(docs.filter((d) => !d.data().studentName).map((d) => d.data().studentId as string))];
+    // Each paying student once: for their photo, and the name on payments recorded before names were stored on them.
+    const ids = [...new Set(docs.map((d) => d.data().studentId as string))];
     const looked = new Map(
-      (await Promise.all(missing.map((id) => this.db.collection('students').doc(id).get())))
+      (await Promise.all(ids.map((id) => this.db.collection('students').doc(id).get())))
         .filter((d) => d.exists && d.data()!.schoolId === schoolId)
         .map((d) => [d.id, d.data()!]),
     );
@@ -147,6 +147,7 @@ export class PaymentsService {
           id: d.id, receiptNumber: p.receiptNumber, studentId: p.studentId,
           studentName: p.studentName ?? (s ? `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim() : 'Unknown student'),
           admissionNumber: p.admissionNumber ?? s?.admissionNumber ?? '', className: p.className ?? classes.get(p.classId) ?? null,
+          photo: (s?.photoThumb as string | undefined) ?? null,
           amount: p.amount, method: p.method, reference: p.reference, paidOn: p.paidOn,
           recordedByName: p.recordedByName, voided: !!p.voided, voidReason: p.voidReason ?? null,
         };

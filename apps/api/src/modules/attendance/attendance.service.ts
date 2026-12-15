@@ -49,7 +49,7 @@ export class AttendanceService {
       .filter((d) => d.data().status !== 'INACTIVE')
       .map((d) => {
         const s = d.data();
-        return { id: d.id, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '' };
+        return { id: d.id, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '', photo: (s.photoThumb as string | undefined) ?? null };
       })
       .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`));
   }

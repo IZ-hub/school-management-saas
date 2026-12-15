@@ -61,7 +61,7 @@ export interface BirthdayGreetings { enabled: boolean; text: string; sms: boolea
 export interface Automations {
   birthdays: BirthdayGreetings
   /** Birthdays today and in the next 7 days. */
-  upcoming: { studentName: string; className: string; date: string; hasPhone: boolean; hasEmail: boolean; onParentPage: boolean }[]
+  upcoming: { studentName: string; className: string; photo: string | null; date: string; hasPhone: boolean; hasEmail: boolean; onParentPage: boolean }[]
 }
 export const getAutomations = async (): Promise<Automations> => (await api.get('/messages/automations')).data.data
 export const saveAutomations = async (birthdays: BirthdayGreetings): Promise<Automations> => (await api.put('/messages/automations', { birthdays })).data.data

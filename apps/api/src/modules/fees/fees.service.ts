@@ -136,7 +136,7 @@ export class FeesService {
     return {
       ...ts,
       school: { name: sch.name ?? '', address: [sch.address, sch.city, sch.state].filter(Boolean).join(', '), phone: sch.phone ?? '', email: sch.email ?? '', logo: sch.logo ?? null, motto: sch.motto ?? '' },
-      student: { id: studentId, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '', classId: s.classId ?? null, className: cls?.exists ? cls.data()!.name : null },
+      student: { id: studentId, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '', classId: s.classId ?? null, className: cls?.exists ? cls.data()!.name : null, photo: (s.photoThumb as string | undefined) ?? null },
       items: sched?.items ?? [],
       feesSet: !!sched,
       dueDate: sched?.dueDate ?? null,
@@ -175,7 +175,7 @@ export class FeesService {
         const due = sched ? sched.total - discount : 0;
         const paid = paidOf.get(d.id) ?? 0;
         const status: FeeStatus = !sched ? 'NO_FEES' : paid >= due ? 'PAID' : paid > 0 ? 'PART' : 'UNPAID';
-        return { id: d.id, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '', classId: s.classId ?? null, fees: sched?.total ?? 0, discount, due, paid, balance: due - paid, status };
+        return { id: d.id, firstName: s.firstName ?? '', lastName: s.lastName ?? '', admissionNumber: s.admissionNumber ?? '', classId: s.classId ?? null, photo: (s.photoThumb as string | undefined) ?? null, fees: sched?.total ?? 0, discount, due, paid, balance: due - paid, status };
       })
       .sort((a, b) => b.balance - a.balance || `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`));
 

@@ -43,7 +43,7 @@ export const clockTime = (v: unknown) => {
 }
 
 /** A staff member: a teacher record (key T_…) or a staff account that isn't a teacher's (key U_…). */
-export interface StaffMember { key: string; firstName: string; lastName: string; role: string; number: string }
+export interface StaffMember { key: string; firstName: string; lastName: string; role: string; number: string; photo?: string | null }
 export interface StaffCard extends StaffMember { qr: string }
 export interface StaffDay {
   date: string

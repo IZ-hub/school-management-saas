@@ -17,6 +17,7 @@ import { PaymentsOutlined as PayIcon, Search as SearchIcon } from '@mui/icons-ma
 import { TERM_LABEL } from '../lib/examsApi'
 import { METHODS, METHOD_LABEL, Method, PaymentList, Receipt, getReceipt, listPayments, naira, voidPayment } from '../lib/feesApi'
 import { ReceiptDialog, RecordPaymentDialog, TermPicker, longDate, useTermSession } from '../components/FeesKit'
+import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 
 export default function Payments() {
@@ -111,6 +112,7 @@ export default function Payments() {
                       <Typography sx={{ fontSize: '13px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{p.receiptNumber}</Typography>
                       <Typography sx={{ fontSize: '12px', color: brand.subtle }}>{longDate(p.paidOn)}</Typography>
                     </Box>
+                    <StudentAvatar src={p.photo} firstName={p.studentName.split(' ')[0]} lastName={p.studentName.split(' ').slice(-1)[0]} size={38} />
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography noWrap sx={{ fontSize: '14.5px', fontWeight: 600, textDecoration: p.voided ? 'line-through' : 'none' }}>{p.studentName}</Typography>
                       <Typography noWrap sx={{ fontSize: '12px', color: brand.subtle }}>

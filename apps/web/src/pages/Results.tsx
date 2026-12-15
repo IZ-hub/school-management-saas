@@ -23,6 +23,7 @@ import { classLabels } from '../lib/classLabels'
 import { toDate } from '../lib/attendanceApi'
 import { ExamSeries, listSeries } from '../lib/examsApi'
 import { GRADES, GRADE_STYLE, PaperProgress, ScoreSheet, getProgress, getSheet, gradeFor, saveSheet } from '../lib/resultsApi'
+import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 import { MyScope, UNLINKED_MESSAGE, getMyScope } from '../lib/scopeApi'
 
@@ -403,6 +404,7 @@ export default function Results() {
                         <Box key={s.id} role="row" sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 }, px: { xs: 1.5, sm: 2 }, py: 0.9, borderTop: i === 0 ? 'none' : `1px solid ${brand.border}` }}>
                           <Box role="cell" sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1.5 }}>
                             <Typography sx={{ display: { xs: 'none', sm: 'block' }, width: 22, flexShrink: 0, fontSize: '12.5px', color: brand.subtle, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{i + 1}</Typography>
+                            <StudentAvatar src={s.photo} firstName={s.firstName} lastName={s.lastName} size={34} />
                             <Box sx={{ minWidth: 0 }}>
                               <Typography sx={{ fontSize: { xs: '14px', sm: '14.5px' }, fontWeight: 600, lineHeight: 1.3, whiteSpace: { sm: 'nowrap' }, overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.firstName} {s.lastName}</Typography>
                               <Typography noWrap sx={{ fontSize: '12px', color: brand.subtle }}>{s.admissionNumber}</Typography>

@@ -40,7 +40,7 @@ export class AutomationsService {
       },
     });
     const upcoming = list
-      .map((r) => ({ studentName: r.studentName, className: r.className, date: on.get(r.studentId)!, hasPhone: !!r.phone, hasEmail: r.emails.length > 0, onParentPage: r.parentUserIds.length > 0 }))
+      .map((r) => ({ studentName: r.studentName, className: r.className, photo: r.photo, date: on.get(r.studentId)!, hasPhone: !!r.phone, hasEmail: r.emails.length > 0, onParentPage: r.parentUserIds.length > 0 }))
       .sort((a, b) => a.date.localeCompare(b.date) || a.studentName.localeCompare(b.studentName));
     return { birthdays, upcoming };
   }

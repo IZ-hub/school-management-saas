@@ -35,6 +35,8 @@ export interface Recipient {
   studentId: string;
   studentName: string;
   className: string;
+  /** The student's small photo, if the school has one. */
+  photo: string | null;
   parentUserIds: string[];
   parentName: string;
   phone: string | null;
@@ -153,6 +155,7 @@ export class MessagesService {
           studentId: d.id,
           studentName: `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim(),
           className: classes.get(s.classId) ?? '',
+          photo: (s.photoThumb as string | undefined) ?? null,
           parentUserIds: parents.map((p) => p.id),
           parentName: parents[0]?.data().firstName ?? s.parentName?.split(' ')[0] ?? 'Parent',
           phone,

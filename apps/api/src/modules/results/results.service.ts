@@ -64,7 +64,7 @@ export class ResultsService {
     const snap = await this.db.collection('students').where('schoolId', '==', schoolId).where('classId', '==', classId).get();
     return snap.docs
       .filter((d) => d.data().status !== 'INACTIVE')
-      .map((d) => ({ id: d.id, firstName: d.data().firstName ?? '', lastName: d.data().lastName ?? '', admissionNumber: d.data().admissionNumber ?? '' }))
+      .map((d) => ({ id: d.id, firstName: d.data().firstName ?? '', lastName: d.data().lastName ?? '', admissionNumber: d.data().admissionNumber ?? '', photo: (d.data().photoThumb as string | undefined) ?? null }))
       .sort((a, b) => `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`));
   }
 

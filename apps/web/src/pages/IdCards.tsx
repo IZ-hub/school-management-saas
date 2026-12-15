@@ -80,7 +80,7 @@ export default function IdCards({ staff = false }: { staff?: boolean }) {
     setLoading(true)
     setError('')
     const load = staff
-      ? getStaffCards().then((s) => ({ school: s.school, cards: s.cards.map((c): Face => ({ id: c.key, badge: 'STAFF ID', firstName: c.firstName, lastName: c.lastName, rows: [['Role', c.role], ['Staff no.', c.number]], photo: null, qr: c.qr })) }))
+      ? getStaffCards().then((s) => ({ school: s.school, cards: s.cards.map((c): Face => ({ id: c.key, badge: 'STAFF ID', firstName: c.firstName, lastName: c.lastName, rows: [['Role', c.role], ['Staff no.', c.number]], photo: c.photo ?? null, qr: c.qr })) }))
       : getCards(studentId ? undefined : classId || undefined).then((s) => ({ school: s.school, cards: s.cards.map((c): Face => ({ id: c.studentId, badge: 'STUDENT ID', firstName: c.firstName, lastName: c.lastName, rows: [['Class', c.className], ['Adm. no.', c.admissionNumber]], photo: c.photo, qr: c.qr })) }))
     load
       .then(async (s) => {

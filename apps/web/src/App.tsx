@@ -38,6 +38,7 @@ const Staff = lazy(() => import('./pages/Staff'))
 const Promotion = lazy(() => import('./pages/Promotion'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Messages = lazy(() => import('./pages/Messages'))
+const Events = lazy(() => import('./pages/Events'))
 const Timetable = lazy(() => import('./pages/Timetable'))
 const StudentProfile = lazy(() => import('./pages/StudentProfile'))
 const Billing = lazy(() => import('./pages/Billing'))
@@ -110,6 +111,7 @@ function App() {
           <Route path="/promotion" element={<Promotion />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/messages" element={<Messages />} />
+          <Route path="/events" element={<Events />} />
           <Route path="/timetable" element={<Timetable />} />
           <Route path="/billing" element={<Billing />} />
         </Route>

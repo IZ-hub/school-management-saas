@@ -22,6 +22,7 @@ import { METHOD_LABEL, naira, parseNaira } from '../lib/feesApi'
 import { ChildOverview, ParentChild, getChildFees, getChildOverview, getChildReportCard, getChildren, startOnlinePayment, verifyOnlinePayment } from '../lib/parentApi'
 import { PrintArea, StatementSheet, longDate, usePrint } from '../components/FeesKit'
 import { parentInbox } from '../lib/messagesApi'
+import { ParentEvent, eventDateLabel, parentEvents } from '../lib/eventsApi'
 import { toDate } from '../lib/attendanceApi'
 import CardSheet from '../components/ReportCardSheet'
 import { useAuthStore } from '../store/authStore'
@@ -50,6 +51,8 @@ export default function ParentHome() {
   const [payOpen, setPayOpen] = useState(false)
   const [inbox, setInbox] = useState<Awaited<ReturnType<typeof parentInbox>>>([])
   useEffect(() => { parentInbox().then(setInbox).catch(() => {}) }, [])
+  const [events, setEvents] = useState<ParentEvent[]>([])
+  useEffect(() => { parentEvents().then(setEvents).catch(() => {}) }, [])
   const [refresh, setRefresh] = useState(0)
   const [payResult, setPayResult] = useState<{ severity: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null)
 
@@ -205,6 +208,22 @@ export default function ParentHome() {
                     )}
                   </Paper>
                 </Box>
+
+                {/* Coming up at school */}
+                {events.length > 0 && (
+                  <Paper sx={{ p: { xs: 2, sm: 2.5 } }}>
+                    <Typography sx={{ fontSize: '15px', fontWeight: 700, mb: 1 }}>Coming up at school</Typography>
+                    <Stack spacing={1.25}>
+                      {events.slice(0, 6).map((e, i) => (
+                        <Box key={i} sx={{ pb: 1.25, borderBottom: `1px solid ${brand.border}`, '&:last-child': { borderBottom: 'none', pb: 0 } }}>
+                          <Typography sx={{ fontSize: '12px', color: brand.subtle }}>{eventDateLabel(e.date, e.endDate)}{e.time ? ` · ${e.time}` : ''}{e.location ? ` · ${e.location}` : ''}</Typography>
+                          <Typography sx={{ fontSize: '14px', fontWeight: 600 }}>{e.title}</Typography>
+                          {e.details && <Typography sx={{ fontSize: '13.5px', color: brand.muted, whiteSpace: 'pre-wrap' }}>{e.details}</Typography>}
+                        </Box>
+                      ))}
+                    </Stack>
+                  </Paper>
+                )}
 
                 {/* Messages from school */}
                 {inbox.filter((m) => m.studentId === childId).length > 0 && (

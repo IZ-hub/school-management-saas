@@ -1,8 +1,9 @@
 import { api } from './api'
 
 export type Audience = 'ALL' | 'CLASSES' | 'OWING' | 'ABSENT_TODAY'
-export const AUDIENCE_LABEL: Record<Audience | 'BIRTHDAY', string> = {
+export const AUDIENCE_LABEL: Record<Audience | 'BIRTHDAY' | 'EVENT', string> = {
   BIRTHDAY: 'Birthday greeting',
+  EVENT: 'Event reminder',
   ALL: 'All parents',
   CLASSES: 'Parents in chosen classes',
   OWING: 'Parents who owe fees this term',
@@ -26,7 +27,7 @@ export interface Preview {
 export interface SentMessage {
   id: string
   text: string
-  audience: Audience | 'BIRTHDAY'
+  audience: Audience | 'BIRTHDAY' | 'EVENT'
   classIds: string[]
   sms: boolean
   email: boolean

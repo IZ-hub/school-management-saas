@@ -37,6 +37,7 @@ import {
   UpgradeOutlined as PromotionIcon,
   SettingsOutlined as SettingsIcon,
   ForumOutlined as MessagesIcon,
+  EventOutlined as EventsIcon,
   CalendarViewWeekOutlined as TimetableIcon,
   QrCodeScannerOutlined as GateIcon,
   AccessTimeOutlined as StaffClockIcon,
@@ -96,6 +97,7 @@ const navSections: { heading: string | null; items: { label: string; path: strin
     heading: 'School',
     items: [
       { label: 'Messages', path: '/messages', icon: <MessagesIcon />, roles: [...ADMIN_ROLES, 'ACCOUNTANT'] },
+      { label: 'Events', path: '/events', icon: <EventsIcon />, roles: STAFF_ROLES },
       { label: 'School settings', path: '/settings', icon: <SettingsIcon />, roles: ADMIN_ROLES },
       { label: 'Billing', path: '/billing', icon: <BillingIcon />, roles: ADMIN_ROLES },
     ],

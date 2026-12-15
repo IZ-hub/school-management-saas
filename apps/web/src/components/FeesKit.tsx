@@ -1,3 +1,4 @@
+import StudentAvatar from './StudentAvatar'
 import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -344,7 +345,8 @@ export function RecordPaymentDialog({ open, onClose, onRecorded, term, session, 
             }}
             renderOption={(props, s) => (
               <li {...props} key={s.id}>
-                <Box>
+                <StudentAvatar src={s.photo} firstName={s.firstName} lastName={s.lastName} size={34} />
+                <Box sx={{ ml: 1.25 }}>
                   <Typography sx={{ fontSize: '14px', fontWeight: 600 }}>{s.firstName} {s.lastName}</Typography>
                   <Typography sx={{ fontSize: '12px', color: brand.subtle }}>{[s.admissionNumber, s.classId ? classNames.get(s.classId) : null].filter(Boolean).join(' · ')}</Typography>
                 </Box>

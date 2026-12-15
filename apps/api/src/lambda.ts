@@ -57,3 +57,17 @@ export const weeklySchoolsReport = onSchedule({ schedule: 'every monday 08:00', 
   // Fail the run when the email didn't go, so it is retried and shows up in the function's logs.
   if (!sent) throw new Error('Weekly schools report email was not sent');
 });
+
+/** Every morning at 7am Lagos time: birthday greetings to the parents of children born on this day, for schools that turned them on. */
+export const dailyParentMessages = onSchedule({ schedule: 'every day 07:00', timeZone: 'Africa/Lagos', retryCount: 1, timeoutSeconds: 540 }, async () => {
+  const { NestFactory } = require('@nestjs/core');
+  const { AppModule } = require('./app.module');
+  const { AutomationsService } = require('./modules/messages/automations.service');
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn', 'log'] });
+  try {
+    const { greeted, failed } = await app.get(AutomationsService).runDaily();
+    console.log(`Birthday greetings: ${greeted} families greeted, ${failed} schools failed`);
+  } finally {
+    await app.close();
+  }
+});

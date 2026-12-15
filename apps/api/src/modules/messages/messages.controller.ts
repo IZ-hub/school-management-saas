@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { MessagesService } from './messages.service';
-import { ComposeDto, SmsSettingsDto } from './dto/messages.dto';
+import { AutomationSettingsDto, ComposeDto, SmsSettingsDto } from './dto/messages.dto';
+import { AutomationsService } from './automations.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles, ADMIN_ROLES } from '../../common/roles';
@@ -12,7 +13,19 @@ const SENDERS = [...ADMIN_ROLES, 'ACCOUNTANT'];
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class MessagesController {
-  constructor(private readonly service: MessagesService) {}
+  constructor(private readonly service: MessagesService, private readonly automations: AutomationsService) {}
+
+  @Roles(...ADMIN_ROLES)
+  @Get('messages/automations')
+  async automationSettings(@CurrentUser() user: JwtPayload) {
+    return { data: await this.automations.settings(user.schoolId) };
+  }
+
+  @Roles(...ADMIN_ROLES)
+  @Put('messages/automations')
+  async saveAutomationSettings(@CurrentUser() user: JwtPayload, @Body() dto: AutomationSettingsDto) {
+    return { data: await this.automations.saveSettings(user.schoolId, user.sub, dto) };
+  }
 
   @Roles(...ADMIN_ROLES)
   @Get('messages/sms-settings')

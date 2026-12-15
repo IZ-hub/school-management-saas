@@ -45,6 +45,13 @@ class FakeDocRef {
     this.col.set(this.id, { ...data });
   }
 
+  /** Like Firestore: fails with ALREADY_EXISTS (code 6) when the document is there. */
+  async create(data: Data) {
+    assertPlain(data);
+    if (this.col.has(this.id)) throw Object.assign(new Error(`ALREADY_EXISTS: ${this.colName}/${this.id}`), { code: 6 });
+    this.col.set(this.id, { ...data });
+  }
+
   async update(data: Data) {
     assertPlain(data);
     const existing = this.col.get(this.id);

@@ -1,14 +1,15 @@
 import { api } from './api'
 
 export type Audience = 'ALL' | 'CLASSES' | 'OWING' | 'ABSENT_TODAY'
-export const AUDIENCE_LABEL: Record<Audience, string> = {
+export const AUDIENCE_LABEL: Record<Audience | 'BIRTHDAY', string> = {
+  BIRTHDAY: 'Birthday greeting',
   ALL: 'All parents',
   CLASSES: 'Parents in chosen classes',
   OWING: 'Parents who owe fees this term',
   ABSENT_TODAY: 'Parents of students absent today',
 }
 
-export interface Compose { audience: Audience; classIds?: string[]; text: string; sms: boolean }
+export interface Compose { audience: Audience; classIds?: string[]; text: string; sms: boolean; email?: boolean; subject?: string }
 export interface Preview {
   students: number
   onParentPage: number
@@ -17,25 +18,30 @@ export interface Preview {
   pages: number
   smsTotal: number
   smsAvailable: boolean
+  withEmail: number
+  withoutEmail: number
   sample: string
   tooMany: boolean
 }
 export interface SentMessage {
   id: string
   text: string
-  audience: Audience
+  audience: Audience | 'BIRTHDAY'
   classIds: string[]
   sms: boolean
+  email: boolean
+  automation: string | null
   byName: string
   createdAt: unknown
-  counts: { students: number; onParentPage: number; sms: { sent: number; failed: number; skipped: number } }
+  counts: { students: number; onParentPage: number; sms: Tally; email?: Tally }
 }
+type Tally = { sent: number; failed: number; skipped: number }
 export interface SmsSettings { enabled: boolean; needsNewKey: boolean; senderId: string | null; keyHint: string | null; balance: number | null }
 
 export const previewMessage = async (body: Compose): Promise<Preview> => (await api.post('/messages/preview', body)).data.data
 export const sendMessage = async (body: Compose): Promise<{ id: string; counts: SentMessage['counts'] }> => (await api.post('/messages', body)).data.data
 export const listMessages = async (): Promise<SentMessage[]> => (await api.get('/messages')).data.data
-export const messageProblems = async (id: string): Promise<{ studentName: string; className: string; phone: string | null; status: string; error: string | null }[]> =>
+export const messageProblems = async (id: string): Promise<{ studentName: string; className: string; phone: string | null; status: string; error: string | null; emailStatus: string | null }[]> =>
   (await api.get(`/messages/${id}/problems`)).data.data
 export const getSmsSettings = async (): Promise<SmsSettings> => (await api.get('/messages/sms-settings')).data.data
 export const saveSmsSettings = async (apiKey: string, senderId: string): Promise<SmsSettings> => (await api.put('/messages/sms-settings', { apiKey, senderId })).data.data
@@ -49,3 +55,12 @@ export const TEMPLATES: { label: string; audience: Audience; text: string }[] = 
   { label: 'Resumption', audience: 'ALL', text: 'Dear {parent}, school resumes on Monday. We look forward to seeing {student}. {school}' },
   { label: 'Results ready', audience: 'ALL', text: "Dear {parent}, {student}'s report card is now available on your parent page. {school}" },
 ]
+
+export interface BirthdayGreetings { enabled: boolean; text: string; sms: boolean; email: boolean }
+export interface Automations {
+  birthdays: BirthdayGreetings
+  /** Birthdays today and in the next 7 days. */
+  upcoming: { studentName: string; className: string; date: string; hasPhone: boolean; hasEmail: boolean; onParentPage: boolean }[]
+}
+export const getAutomations = async (): Promise<Automations> => (await api.get('/messages/automations')).data.data
+export const saveAutomations = async (birthdays: BirthdayGreetings): Promise<Automations> => (await api.put('/messages/automations', { birthdays })).data.data

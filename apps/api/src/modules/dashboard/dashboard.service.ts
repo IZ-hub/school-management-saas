@@ -9,6 +9,19 @@ import { ResultsService } from '../results/results.service';
 import { FeesService } from '../fees/fees.service';
 import { AttendanceService } from '../attendance/attendance.service';
 import { countOf } from '../../common/aggregate';
+import { schoolToday } from '../../common/school-date';
+import { Birthday, FirstIn, earliestClockIn, upcomingBirthdays } from './celebrations';
+
+// Per school and day, so the dashboard doesn't reread every teacher on each visit.
+const birthdayCache = new Map<string, Birthday[]>();
+// Once someone has clocked in, the day's first arrival never changes.
+const firstInCache = new Map<string, FirstIn>();
+
+/** For tests: start each school fresh. */
+export function forgetCelebrations() {
+  birthdayCache.clear();
+  firstInCache.clear();
+}
 
 @Injectable()
 export class DashboardService {
@@ -23,6 +36,29 @@ export class DashboardService {
     private readonly attendance: AttendanceService,
     private readonly firebase: FirebaseService,
   ) {}
+
+  /** Teachers' birthdays this week and today's first staff member in. Cheap: cached per school and day. */
+  async celebrations(schoolId: string, today = schoolToday()) {
+    const db = this.firebase.firestore;
+    const key = `${schoolId}__${today}`;
+    let birthdays = birthdayCache.get(key);
+    if (!birthdays) {
+      const snap = await db.collection('teachers').where('schoolId', '==', schoolId).get();
+      birthdays = upcomingBirthdays(snap.docs.map((d) => d.data()).filter((t) => t.status !== 'INACTIVE'), today);
+      if (birthdayCache.size > 500) birthdayCache.clear();
+      birthdayCache.set(key, birthdays);
+    }
+    let firstIn = firstInCache.get(key) ?? null;
+    if (!firstIn) {
+      const snap = await db.collection('staffClock').where('schoolId', '==', schoolId).where('date', '==', today).get();
+      firstIn = earliestClockIn(snap.docs.map((d) => d.data()));
+      if (firstIn) {
+        if (firstInCache.size > 500) firstInCache.clear();
+        firstInCache.set(key, firstIn);
+      }
+    }
+    return { today, birthdays, firstIn };
+  }
 
   /**
    * Active students in each active class, with capacity, plus how many active

@@ -16,6 +16,8 @@ import {
   PersonAddAlt1Outlined as AddStudentIcon,
   ForumOutlined as MessageIcon,
   CalendarViewWeekOutlined as TimetableIcon,
+  CakeOutlined as CakeIcon,
+  EmojiEventsOutlined as FirstInIcon,
 } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
@@ -262,12 +264,33 @@ function FeesRing({ fees }: { fees: FeesTerm }) {
 const DAY_CODE: (Day | null)[] = [null, 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 
 /** What's happening today: registers, the next exam, and (for teachers) their lessons. */
+interface Celebrations {
+  today: string
+  birthdays: { name: string; role: string; date: string; inDays: number }[]
+  firstIn: { name: string; role: string; time: string } | null
+}
+
+/** "Ada", "Ada and Bayo", "Ada, Bayo and 2 others" */
+const joinNames = (names: string[]) =>
+  names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} ${names.length - 2 === 1 ? 'other' : 'others'}`
+
+const birthdayDay = (today: string, inDays: number) =>
+  inDays === 1 ? 'tomorrow' : new Date(new Date(`${today}T12:00:00Z`).getTime() + inDays * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: boolean }) {
   const navigate = useNavigate()
   const todayIso = schoolToday()
   const code = DAY_CODE[new Date(`${todayIso}T12:00:00Z`).getUTCDay()]
   const weekend = code === null || code === 'SAT'
   const [week, setWeek] = useState<{ setup: Setup; lessons: Lesson[] } | null>(null)
+  const [cel, setCel] = useState<Celebrations | null>(null)
+
+  useEffect(() => {
+    api.get('/dashboard/celebrations').then((r) => setCel(r.data.data)).catch(() => setCel(null))
+  }, [])
+  const birthdaysToday = cel?.birthdays.filter((b) => b.inDays === 0) ?? []
+  const birthdaysSoon = cel?.birthdays.filter((b) => b.inDays > 0) ?? []
+  const soonText = birthdaysSoon.slice(0, 3).map((b) => `${b.name} (${birthdayDay(cel!.today, b.inDays)})`).join(' · ') + (birthdaysSoon.length > 3 ? ` · +${birthdaysSoon.length - 3} more` : '')
 
   useEffect(() => {
     if (!isTeacher || !code) return
@@ -318,6 +341,24 @@ function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: bo
             />
           )
         )}
+        {birthdaysToday.length > 0 ? (
+          <Row
+            area="teachers" icon={<CakeIcon />}
+            title={`🎂 Happy birthday, ${joinNames(birthdaysToday.map((b) => b.name))}!`}
+            sub={birthdaysSoon.length ? `Coming up: ${soonText}` : 'Wish them a lovely day.'}
+          />
+        ) : birthdaysSoon.length > 0 ? (
+          <Row area="teachers" icon={<CakeIcon />} title="Birthdays this week" sub={soonText} />
+        ) : null}
+        {cel?.firstIn ? (
+          <Row
+            area="attendance" icon={<FirstInIcon />} to="/staff-attendance"
+            title={`First in today: ${cel.firstIn.name}`}
+            sub={`${cel.firstIn.role ? `${cel.firstIn.role} · ` : ''}clocked in at ${cel.firstIn.time}`}
+          />
+        ) : cel && !weekend ? (
+          <Row area="attendance" icon={<FirstInIcon />} to="/staff-attendance" title="No one has clocked in yet" sub="The first staff member in today is celebrated here." />
+        ) : null}
         {stats.nextExam ? (
           <Row
             area="exams" icon={<ExamIcon />} to={`/exams/${stats.nextExam.id}`}

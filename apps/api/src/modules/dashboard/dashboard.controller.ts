@@ -17,6 +17,13 @@ export class DashboardController {
     return { data };
   }
 
+  /** Teachers' birthdays this week and the first staff member to clock in today. */
+  @Get('celebrations')
+  async getCelebrations(@CurrentUser() user: JwtPayload) {
+    const data = await this.service.celebrations(user.schoolId);
+    return { data };
+  }
+
   /** Students per class, for the "Students by class" panel. */
   @Get('class-sizes')
   async getClassSizes(@CurrentUser() user: JwtPayload) {

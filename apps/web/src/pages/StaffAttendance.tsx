@@ -27,9 +27,10 @@ type Row = StaffDay['staff'][number]
 const STATUS = {
   LATE: { label: 'Late', bg: '#fdf0d5', fg: '#7a4c00' },
   ON_TIME: { label: 'On time', bg: '#e3f4ec', fg: '#0b4a36' },
+  ON_LEAVE: { label: 'On leave', bg: '#e4ecfb', fg: '#1f4b99' },
   NOT_IN: { label: 'Not in', bg: '#efeee8', fg: '#646b64' },
 }
-const statusOf = (r: Row) => (r.late ? STATUS.LATE : r.clockIn || r.clockOut ? STATUS.ON_TIME : STATUS.NOT_IN)
+const statusOf = (r: Row) => (r.late ? STATUS.LATE : r.clockIn || r.clockOut ? STATUS.ON_TIME : r.onLeave ? STATUS.ON_LEAVE : STATUS.NOT_IN)
 
 /** Staff clock-in and clock-out for a day, from the gate scans of their ID cards. */
 export default function StaffAttendance() {
@@ -169,11 +170,12 @@ export default function StaffAttendance() {
         <Stack alignItems="center" sx={{ py: 6 }}><CircularProgress size={28} /></Stack>
       ) : day && (
         <>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1.5, mb: 2 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(5, minmax(0, 1fr))' }, gap: 1.5, mb: 2 }}>
             {[
               { label: 'Staff', value: day.total },
               { label: 'Clocked in', value: day.arrived },
               { label: 'Late', value: day.late },
+              { label: 'On leave', value: day.onLeave },
               { label: date === today ? 'Not in yet' : 'Did not clock in', value: day.notIn },
             ].map((t) => (
               <Paper key={t.label} sx={{ p: { xs: 1.5, sm: 2 } }}>
@@ -207,7 +209,7 @@ export default function StaffAttendance() {
                     <Typography sx={{ fontSize: '13.5px' }}>In <b>{r.clockIn ?? '—'}</b>{r.inMethod && r.inMethod !== 'CARD' && <Box component="span" sx={{ color: brand.subtle, fontSize: '11.5px' }}> · {METHOD_LABEL[r.inMethod]}</Box>}</Typography>
                     <Typography sx={{ fontSize: '13.5px', color: brand.muted }}>Out <b>{r.clockOut ?? '—'}</b>{r.outMethod && r.outMethod !== 'CARD' && <Box component="span" sx={{ color: brand.subtle, fontSize: '11.5px' }}> · {METHOD_LABEL[r.outMethod]}</Box>}</Typography>
                   </Box>
-                  <Box component="span" sx={{ width: 64, textAlign: 'center', flexShrink: 0, px: 1, py: 0.3, borderRadius: 999, fontSize: '12px', fontWeight: 700, bgcolor: st.bg, color: st.fg }}>{st.label}</Box>
+                  <Box component="span" sx={{ width: 72, textAlign: 'center', flexShrink: 0, px: 1, py: 0.3, borderRadius: 999, fontSize: '12px', fontWeight: 700, bgcolor: st.bg, color: st.fg }}>{st.label}</Box>
                   <IconButton size="small" aria-label={`Card options for ${r.firstName} ${r.lastName}`} onClick={(e) => setMenu({ el: e.currentTarget, row: r })}><MoreIcon fontSize="small" /></IconButton>
                 </Stack>
               )

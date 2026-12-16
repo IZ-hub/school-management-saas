@@ -120,7 +120,7 @@ export class SelfClockService {
   }
 
   /** Which staff record the signed-in person clocks as: their teacher record if linked, otherwise their account. */
-  private async keyFor(user: JwtPayload) {
+  async keyFor(user: JwtPayload) {
     const me = await this.db.collection('users').doc(user.sub).get();
     if (!me.exists || me.data()!.schoolId !== user.schoolId || me.data()!.status === 'DISABLED') throw new ForbiddenException('Your account is not active.');
     const teacherId = me.data()!.teacherId as string | undefined;

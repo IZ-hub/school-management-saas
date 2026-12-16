@@ -212,16 +212,18 @@ export class StaffClockService {
   /** A day's staff attendance: everyone on the roster, with their clock times. */
   async day(schoolId: string, date: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new BadRequestException('Use a date like 2026-10-23.');
-    const [people, clockSnap] = await Promise.all([
+    const [people, clockSnap, leaveSnap] = await Promise.all([
       this.roster(schoolId),
       this.db.collection('staffClock').where('schoolId', '==', schoolId).where('date', '==', date).get(),
+      this.db.collection('leaveRequests').where('schoolId', '==', schoolId).where('status', '==', 'APPROVED').get(),
     ]);
     const clocks = new Map(clockSnap.docs.map((d) => [d.data().staffKey as string, d.data()]));
+    const away = new Set(leaveSnap.docs.map((d) => d.data()).filter((l) => l.from <= date && l.to >= date).map((l) => l.staffKey as string));
     const rows = people.map((p) => {
       const c = clocks.get(p.key);
       const inAt = toDate(c?.clockInAt);
       const outAt = toDate(c?.clockOutAt);
-      return { ...p, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c?.late, ...this.how(c) };
+      return { ...p, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c?.late, onLeave: away.has(p.key), ...this.how(c) };
     });
     // Someone clocked in that day who has since left still shows, so the record stays complete.
     for (const [key, c] of clocks) {
@@ -229,7 +231,7 @@ export class StaffClockService {
       const inAt = toDate(c.clockInAt);
       const outAt = toDate(c.clockOutAt);
       const [firstName, ...rest] = String(c.name ?? '').split(' ');
-      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', photo: null, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late, ...this.how(c) });
+      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', photo: null, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late, onLeave: away.has(key), ...this.how(c) });
     }
     const arrived = rows.filter((r) => r.clockIn || r.clockOut);
     return {
@@ -237,7 +239,9 @@ export class StaffClockService {
       total: people.length,
       arrived: arrived.length,
       late: rows.filter((r) => r.late).length,
-      notIn: people.length - arrived.filter((r) => people.some((p) => p.key === r.key)).length,
+      // Someone on leave isn't missing. If they came in anyway, they count as arrived.
+      onLeave: rows.filter((r) => r.onLeave && !r.clockIn && !r.clockOut).length,
+      notIn: people.filter((p) => { const r = rows.find((x) => x.key === p.key)!; return !r.clockIn && !r.clockOut && !r.onLeave; }).length,
       staff: rows,
     };
   }

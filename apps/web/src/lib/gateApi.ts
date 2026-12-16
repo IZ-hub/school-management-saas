@@ -51,7 +51,9 @@ export interface StaffDay {
   arrived: number
   late: number
   notIn: number
+  onLeave: number
   staff: (StaffMember & {
+    onLeave: boolean
     clockIn: string | null
     clockOut: string | null
     late: boolean

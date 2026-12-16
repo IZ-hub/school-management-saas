@@ -28,6 +28,10 @@ export interface StaffMember {
   photo: string | null;
 }
 
+/** How someone clocked: their ID card at the gate, the school's clock-in QR on their own phone, or a selfie. */
+export type ClockMethod = 'CARD' | 'QR' | 'SELFIE';
+export interface ClockVia { method: ClockMethod; selfie?: string; selfieThumb?: string; /** How far from school the selfie was taken, when the school checks. */ distanceM?: number | null }
+
 export const isStaffKey = (key: string) => /^[TUO]_[A-Za-z0-9_-]{1,128}$/.test(key);
 const COLLECTION = { T: 'teachers', U: 'users', O: 'otherStaff' } as const;
 
@@ -121,6 +125,24 @@ export class StaffClockService {
     return { school: { name: sch.name ?? '', logo: sch.logo ?? null, motto: sch.motto ?? '', phone: sch.phone ?? '' }, cards: cards.map((c) => ({ ...c, photo: full.get(c.key) ?? c.photo })) };
   }
 
+  /** How someone clocked in and out on a day, with the small selfies when they used one. */
+  private how(c?: FirebaseFirestore.DocumentData) {
+    return {
+      inMethod: (c?.clockInMethod as ClockMethod | undefined) ?? (c?.clockInAt ? 'CARD' : null),
+      outMethod: (c?.clockOutMethod as ClockMethod | undefined) ?? (c?.clockOutAt ? 'CARD' : null),
+      inSelfie: (c?.clockInSelfie as string | undefined) ?? null,
+      outSelfie: (c?.clockOutSelfie as string | undefined) ?? null,
+    };
+  }
+
+  /** The full selfie someone took to clock in or out, for a school leader checking it against their photo. */
+  async selfie(schoolId: string, date: string, key: string, side: 'IN' | 'OUT') {
+    if (!isStaffKey(key)) throw new NotFoundException('Selfie not found');
+    const doc = await this.db.collection('staffSelfies').doc(`${schoolId}__${date}__${key}__${side}`).get();
+    if (!doc.exists || doc.data()!.schoolId !== schoolId) throw new NotFoundException('Selfie not found');
+    return { photo: doc.data()!.photo as string, at: timeAt(toDate(doc.data()!.at)!), distanceM: (doc.data()!.distanceM as number | null) ?? null };
+  }
+
   /** A lost card: a new code, so the old card stops working. */
   async reissue(schoolId: string, key: string) {
     if (!isStaffKey(key) || !(await this.member(schoolId, key))) throw new NotFoundException('Staff member not found');
@@ -135,8 +157,11 @@ export class StaffClockService {
     return found.empty ? null : (found.docs[0].data().staffKey as string);
   }
 
-  /** Clock a staff member in or out; mirrors the students' rules, with the school's staff "late after" time. */
-  async scan(schoolId: string, user: JwtPayload, key: string, mode: ScanMode, staffLateAfter: string | null) {
+  /**
+   * Clock a staff member in or out; mirrors the students' rules, with the school's staff "late after" time.
+   * `via` says how: their ID card at the gate, the school's clock-in QR on their own phone, or a selfie.
+   */
+  async scan(schoolId: string, user: JwtPayload, key: string, mode: ScanMode, staffLateAfter: string | null, via: ClockVia = { method: 'CARD' }) {
     const person = await this.member(schoolId, key);
     if (!person) throw new BadRequestException('This staff card belongs to someone who no longer works at the school.');
     const now = new Date();
@@ -160,10 +185,16 @@ export class StaffClockService {
       else action = now.getTime() - inAt!.getTime() < REPEAT_WINDOW_MS ? 'ALREADY_IN' : 'OUT';
 
       const late = action === 'IN' ? !!staffLateAfter && time > staffLateAfter : !!c?.late;
-      if (action === 'IN') t.set(ref, { ...base, clockInAt: now, clockInBy: user.sub, clockOutAt: outAt ?? null, clockOutBy: c?.clockOutBy ?? null, late, updatedAt: now });
-      if (action === 'OUT') t.set(ref, { ...base, clockInAt: inAt ?? null, clockInBy: c?.clockInBy ?? null, clockOutAt: now, clockOutBy: user.sub, late, updatedAt: now });
+      const how = (side: 'In' | 'Out') => ({ [`clock${side}Method`]: via.method, [`clock${side}Selfie`]: via.selfieThumb ?? null });
+      const kept = (side: 'In' | 'Out') => ({ [`clock${side}Method`]: c?.[`clock${side}Method`] ?? (c?.[`clock${side}At`] ? 'CARD' : null), [`clock${side}Selfie`]: c?.[`clock${side}Selfie`] ?? null });
+      if (action === 'IN') t.set(ref, { ...base, clockInAt: now, clockInBy: user.sub, ...how('In'), clockOutAt: outAt ?? null, clockOutBy: c?.clockOutBy ?? null, ...kept('Out'), late, updatedAt: now });
+      if (action === 'OUT') t.set(ref, { ...base, clockInAt: inAt ?? null, clockInBy: c?.clockInBy ?? null, ...kept('In'), clockOutAt: now, clockOutBy: user.sub, ...how('Out'), late, updatedAt: now });
       return { action, late, inAt: action === 'IN' ? now : inAt, outAt: action === 'OUT' ? now : outAt };
     });
+    // The full selfie is kept apart from the day's list, which carries only a small one.
+    if (via.selfie && (result.action === 'IN' || result.action === 'OUT')) {
+      await this.db.collection('staffSelfies').doc(`${ref.id}__${result.action}`).set({ schoolId, staffKey: key, date, side: result.action, photo: via.selfie, distanceM: via.distanceM ?? null, at: now });
+    }
 
     return {
       who: 'STAFF' as const,
@@ -190,7 +221,7 @@ export class StaffClockService {
       const c = clocks.get(p.key);
       const inAt = toDate(c?.clockInAt);
       const outAt = toDate(c?.clockOutAt);
-      return { ...p, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c?.late };
+      return { ...p, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c?.late, ...this.how(c) };
     });
     // Someone clocked in that day who has since left still shows, so the record stays complete.
     for (const [key, c] of clocks) {
@@ -198,7 +229,7 @@ export class StaffClockService {
       const inAt = toDate(c.clockInAt);
       const outAt = toDate(c.clockOutAt);
       const [firstName, ...rest] = String(c.name ?? '').split(' ');
-      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', photo: null, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late });
+      rows.push({ key, firstName, lastName: rest.join(' '), role: c.role ?? '', number: c.number ?? '', email: '', photo: null, clockIn: inAt ? timeAt(inAt) : null, clockOut: outAt ? timeAt(outAt) : null, late: !!c.late, ...this.how(c) });
     }
     const arrived = rows.filter((r) => r.clockIn || r.clockOut);
     return {

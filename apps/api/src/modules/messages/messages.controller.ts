@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { MessagesService } from './messages.service';
-import { AutomationSettingsDto, ComposeDto, SmsSettingsDto } from './dto/messages.dto';
+import { AutomationSettingsDto, FestiveDto, ComposeDto, SmsSettingsDto } from './dto/messages.dto';
 import { AutomationsService } from './automations.service';
+import { FestiveService } from './festive.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles, ADMIN_ROLES } from '../../common/roles';
@@ -13,7 +14,19 @@ const SENDERS = [...ADMIN_ROLES, 'ACCOUNTANT'];
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller()
 export class MessagesController {
-  constructor(private readonly service: MessagesService, private readonly automations: AutomationsService) {}
+  constructor(private readonly service: MessagesService, private readonly automations: AutomationsService, private readonly festive: FestiveService) {}
+
+  @Roles(...ADMIN_ROLES)
+  @Get('messages/festive')
+  async festiveSettings(@CurrentUser() user: JwtPayload) {
+    return { data: await this.festive.settings(user.schoolId) };
+  }
+
+  @Roles(...ADMIN_ROLES)
+  @Put('messages/festive')
+  async saveFestive(@CurrentUser() user: JwtPayload, @Body() dto: FestiveDto) {
+    return { data: await this.festive.save(user.schoolId, user.sub, dto) };
+  }
 
   @Roles(...ADMIN_ROLES)
   @Get('messages/automations')

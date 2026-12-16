@@ -4,7 +4,7 @@ import { open, seal } from '../../common/secret-box';
 import { schoolToday } from '../../common/school-date';
 import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { loadBillingState } from '../../common/billing';
-import { sendMail } from '../../common/mailer';
+import { Mail, sendMails } from '../../common/mailer';
 import { esc } from '../../common/platform-mail';
 import { FeesService } from '../fees/fees.service';
 import { TermiiClient } from './termii.client';
@@ -230,7 +230,8 @@ export class MessagesService {
 
     const n = { sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 } };
     const results: { r: Recipient; text: string; sms: Status; email: Status }[] = [];
-    // Send a few at a time so a large class doesn't take minutes, without flooding the providers.
+    const mails: { mail: Mail; row: { email: Status } }[] = [];
+    // Text a few at a time so a large class doesn't take minutes, without flooding the provider. Emails go together afterwards.
     const queue = [...list];
     const worker = async () => {
       for (let r = queue.shift(); r; r = queue.shift()) {
@@ -244,23 +245,29 @@ export class MessagesService {
             catch (err) { smsStatus = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; n.sms.failed++; }
           }
         }
-        let emailStatus: Status = { status: 'NOT_REQUESTED' };
+        const row = { r, text, sms: smsStatus, email: { status: 'NOT_REQUESTED' } as Status };
         if (email) {
-          if (!r.emails.length) { emailStatus = { status: 'NO_EMAIL' }; n.email.skipped++; }
+          if (!r.emails.length) { row.email = { status: 'NO_EMAIL' }; n.email.skipped++; }
           else {
             const subj = render(subject, v);
             const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d2a24;max-width:560px">`
               + `<p style="white-space:pre-line">${esc(text)}</p>`
               + `<p style="color:#6b7a72;font-size:12px;margin-top:24px">Sent by ${esc(school.name)} through School Precise. You can also read your school's messages on your parent page.</p></div>`;
-            const oks = await Promise.all(r.emails.map((to) => sendMail(to, subj, text, html, { fromName: school.name, replyTo: school.email })));
-            if (oks.some(Boolean)) { emailStatus = { status: 'SENT' }; n.email.sent++; }
-            else { emailStatus = { status: 'FAILED', error: 'The email could not be sent.' }; n.email.failed++; }
+            row.email = { status: 'FAILED', error: 'The email could not be sent.' };
+            r.emails.forEach((to) => mails.push({ mail: { to, subject: subj, text, html }, row }));
           }
         }
-        results.push({ r, text, sms: smsStatus, email: emailStatus });
+        results.push(row);
       }
     };
     await Promise.all(Array.from({ length: 5 }, worker));
+    const oks = await sendMails(mails.map((m) => m.mail), { fromName: school.name, replyTo: school.email });
+    // A family counts as emailed when at least one of its addresses was accepted.
+    oks.forEach((ok, i) => { if (ok) mails[i].row.email = { status: 'SENT' }; });
+    for (const x of results) {
+      if (x.email.status === 'SENT') n.email.sent++;
+      if (x.email.status === 'FAILED') n.email.failed++;
+    }
 
     for (let i = 0; i < results.length; i += 400) {
       const batch = this.db.batch();

@@ -26,6 +26,7 @@ import { toDate } from '../lib/attendanceApi'
 import { AUDIENCE_LABEL, Audience, Preview, SentMessage, TEMPLATES, listMessages, messageProblems, previewMessage, sendMessage } from '../lib/messagesApi'
 import { useAuthStore } from '../store/authStore'
 import BirthdayGreetings from '../components/BirthdayGreetings'
+import FestiveGreetings from '../components/FestiveGreetings'
 import { brand } from '../theme'
 
 interface ClassRow { id: string; name: string; status?: string; createdAt?: unknown }
@@ -187,6 +188,7 @@ export default function Messages() {
       </Paper>
 
       {!isAccountant && <BirthdayGreetings />}
+      {!isAccountant && <FestiveGreetings />}
 
       <Paper sx={{ p: { xs: 2, sm: 2.5 } }}>
         <Typography component="h2" sx={{ fontSize: '15px', fontWeight: 700, mb: 1.5 }}>Sent</Typography>

@@ -39,7 +39,7 @@ describe('School events and reminders (e2e)', () => {
     process.env.RESEND_API_KEY = 're_test_key';
     global.fetch = (async (url: any, init: any) => {
       if (String(url).includes('api.resend.com')) {
-        mails.push(JSON.parse(init.body));
+        mails.push(...[JSON.parse(init.body)].flat()); // a batch is a list
         return new Response('{"id":"x"}', { status: 200 });
       }
       return realFetch(url, init);
@@ -126,7 +126,7 @@ describe('School events and reminders (e2e)', () => {
     const e = (await owner.post('/api/v1/events', event()).expect(201)).body.data;
     const events = app.get(EventsService);
 
-    expect(await app.get(AutomationsService).runDaily(today)).toEqual({ greeted: 0, reminded: 2, failed: 0 }); // 3 days before
+    expect(await app.get(AutomationsService).runDaily(today)).toEqual({ greeted: 0, reminded: 2, wished: 0, failed: 0 }); // 3 days before
     expect(sms).toEqual([{ to: '2348031112222', sms: expect.stringMatching(/^Dear Ngozi, a reminder from Greenfield Academy: PTA meeting is on \w+day/) }]);
     expect(mails.map((m) => m.subject)).toEqual(['Reminder: PTA meeting', 'Reminder: PTA meeting']);
     expect(await events.runReminders(today)).toEqual({ reminded: 0, failed: 0 }); // a retry sends nothing

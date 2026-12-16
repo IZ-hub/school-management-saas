@@ -13,7 +13,7 @@ import Papa from 'papaparse'
 import StudentAvatar from '../components/StudentAvatar'
 import { brand } from '../theme'
 import { StaffDay, getStaffDay, reissueStaffCard } from '../lib/gateApi'
-import { ClockOptions, METHOD_LABEL, getClockOptions, getSelfie, saveClockOptions } from '../lib/clockApi'
+import { ClockOptions, METHOD_LABEL, SchoolPlace, getClockOptions, getPlace, getSelfie, saveClockOptions, savePlace, whereAmI } from '../lib/clockApi'
 
 const lagosToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })
 const shiftDay = (iso: string, days: number) => {
@@ -42,9 +42,30 @@ export default function StaffAttendance() {
   const [error, setError] = useState('')
   const [menu, setMenu] = useState<{ el: HTMLElement; row: Row } | null>(null)
   const [options, setOptions] = useState<ClockOptions | null>(null)
-  const [selfie, setSelfie] = useState<{ row: Row; side: 'IN' | 'OUT'; photo: string | null; at?: string; error?: string } | null>(null)
+  const [selfie, setSelfie] = useState<{ row: Row; side: 'IN' | 'OUT'; photo: string | null; at?: string; distanceM?: number | null; error?: string } | null>(null)
+  const [place, setPlace] = useState<SchoolPlace | null>(null)
+  const [placeBusy, setPlaceBusy] = useState(false)
 
-  useEffect(() => { getClockOptions().then(setOptions).catch(() => {}) }, [])
+  useEffect(() => { getClockOptions().then(setOptions).catch(() => {}); getPlace().then(setPlace).catch(() => {}) }, [])
+  const changePlace = async (make: () => Promise<SchoolPlace | null>) => {
+    setPlaceBusy(true)
+    setError('')
+    try {
+      setPlace(await savePlace(await make()))
+    } catch (err: any) {
+      setError(err.response?.data?.message || err.message || "Couldn't save the school's location.")
+    } finally {
+      setPlaceBusy(false)
+    }
+  }
+  const setHere = () => {
+    if (!window.confirm("Use where you are standing now as the school's location? Do this while you are at school.")) return
+    changePlace(async () => {
+      const p = await whereAmI()
+      if ((p.accuracy ?? 0) > 150) throw new Error(`Your phone is only sure to within ${p.accuracy} m. Step outside, turn on GPS and try again.`)
+      return { lat: p.lat, lng: p.lng, radiusM: place?.radiusM ?? 300 }
+    })
+  }
   const toggle = (k: keyof ClockOptions, v: boolean) => {
     if (!options) return
     const next = { ...options, [k]: v }
@@ -53,7 +74,7 @@ export default function StaffAttendance() {
   }
   const openSelfie = (row: Row, side: 'IN' | 'OUT') => {
     setSelfie({ row, side, photo: null })
-    getSelfie(row.key, date, side).then((s) => setSelfie({ row, side, photo: s.photo, at: s.at })).catch(() => setSelfie({ row, side, photo: null, error: "Couldn't load the selfie." }))
+    getSelfie(row.key, date, side).then((s) => setSelfie({ row, side, photo: s.photo, at: s.at, distanceM: s.distanceM })).catch(() => setSelfie({ row, side, photo: null, error: "Couldn't load the selfie." }))
   }
 
   useEffect(() => {
@@ -113,6 +134,20 @@ export default function StaffAttendance() {
             <Button variant="outlined" startIcon={<QrIcon />} disabled={!options.qr} onClick={() => navigate('/clock-screen')} sx={{ whiteSpace: 'nowrap' }}>Open clock-in screen</Button>
           </Stack>
           {options.qr && <Typography sx={{ fontSize: '12.5px', color: brand.subtle, mt: 1 }}>Open the clock-in screen on a tablet or computer at the entrance. Its QR code changes every 30 seconds, so a photo of it won't work from home.</Typography>}
+          {options.selfie && (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${brand.border}` }}>
+              <Typography sx={{ flexGrow: 1, fontSize: '13px', color: brand.muted }}>
+                {place ? 'Selfies only work near the school.' : "Selfies work anywhere. Set the school's location so they only work at school."}
+              </Typography>
+              {place && (
+                <TextField select size="small" label="Within" value={place.radiusM} disabled={placeBusy} onChange={(e) => changePlace(async () => ({ ...place, radiusM: Number(e.target.value) }))} sx={{ minWidth: 110 }}>
+                  {[100, 200, 300, 500, 1000].map((m) => <MenuItem key={m} value={m}>{m >= 1000 ? '1 km' : `${m} m`}</MenuItem>)}
+                </TextField>
+              )}
+              <Button size="small" variant={place ? 'text' : 'outlined'} disabled={placeBusy} onClick={setHere} sx={{ whiteSpace: 'nowrap' }}>{placeBusy ? 'Saving…' : place ? 'Reset to where I am' : "I'm at school: set location"}</Button>
+              {place && <Button size="small" color="error" disabled={placeBusy} onClick={() => changePlace(async () => null)}>Remove</Button>}
+            </Stack>
+          )}
         </Paper>
       )}
 
@@ -189,7 +224,7 @@ export default function StaffAttendance() {
               <Stack direction="row" spacing={2} justifyContent="center">
                 <Box sx={{ textAlign: 'center' }}>
                   {selfie.photo ? <Box component="img" src={selfie.photo} alt="Selfie" sx={{ width: 160, height: 160, borderRadius: '12px', display: 'block' }} /> : <Box sx={{ width: 160, height: 160, display: 'grid', placeItems: 'center' }}><CircularProgress size={24} /></Box>}
-                  <Typography sx={{ fontSize: '12.5px', color: brand.muted, mt: 0.5 }}>Selfie</Typography>
+                  <Typography sx={{ fontSize: '12.5px', color: brand.muted, mt: 0.5 }}>Selfie{selfie.distanceM != null ? ` · ${selfie.distanceM} m from school` : ''}</Typography>
                 </Box>
                 <Box sx={{ textAlign: 'center' }}>
                   <Box sx={{ width: 160, height: 160, display: 'grid', placeItems: 'center' }}><StudentAvatar src={selfie.row.photo} firstName={selfie.row.firstName} lastName={selfie.row.lastName} size={160} /></Box>

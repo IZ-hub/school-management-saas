@@ -7,6 +7,7 @@ import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { FirebaseService } from '../src/firebase/firebase.service';
 import { forgetBilling } from '../src/modules/auth/guards/jwt-auth.guard';
+import { metresBetween } from '../src/modules/gate/self-clock.service';
 import { FakeFirestore } from './fake-firestore';
 
 const token = (role: string, sub = 'owner-1', schoolId = 'school-a') =>
@@ -106,7 +107,7 @@ describe('Staff clocking themselves in by QR or selfie (e2e)', () => {
     const row = (await as(owner).get(`/api/v1/gate/staff-attendance?date=${TODAY}`).expect(200)).body.data.staff.find((r: any) => r.key === 'U_acct-1');
     expect(row).toMatchObject({ clockIn: '07:50', inMethod: 'SELFIE', inSelfie: SMALL, late: true });
     const full = (await as(owner).get(`/api/v1/clock/selfie/U_acct-1?date=${TODAY}&side=IN`).expect(200)).body.data;
-    expect(full).toEqual({ photo: SELFIE, at: '07:50' });
+    expect(full).toEqual({ photo: SELFIE, at: '07:50', distanceM: null });
     await as(teacher).get(`/api/v1/clock/selfie/U_acct-1?date=${TODAY}&side=IN`).expect(403);
     await as(token('SCHOOL_OWNER', 'owner-b', 'school-b')).get(`/api/v1/clock/selfie/U_acct-1?date=${TODAY}&side=IN`).expect(404);
     await as(owner).get(`/api/v1/clock/selfie/U_acct-1?date=${TODAY}&side=OUT`).expect(404);
@@ -124,6 +125,33 @@ describe('Staff clocking themselves in by QR or selfie (e2e)', () => {
     await as(owner).put('/api/v1/clock/options', { qr: false, selfie: true }).expect(200);
     expect((await clock(teacher, { method: 'QR', code: (await screen()).code }).expect(400)).body.message).toMatch(/turned off/);
     expect((await as(teacher).get('/api/v1/clock/me').expect(200)).body.data.options).toEqual({ qr: false, selfie: true });
+  });
+
+  it('accepts selfies only near the school once its location is set', async () => {
+    const AT = { lat: 9.0579, lng: 7.4951 };
+    const selfie = (position?: object) => clock(accountant, { method: 'SELFIE', selfie: SELFIE, thumb: SMALL, ...(position ? { position } : {}) });
+    expect(metresBetween(AT, AT)).toBe(0);
+    expect(metresBetween(AT, { lat: 9.0589, lng: 7.4951 })).toBeGreaterThan(105);
+    expect(metresBetween(AT, { lat: 9.0589, lng: 7.4951 })).toBeLessThan(115);
+
+    await as(teacher).put('/api/v1/clock/place', { place: { ...AT, radiusM: 300 } }).expect(403);
+    await as(owner).put('/api/v1/clock/place', { place: { ...AT, radiusM: 5 } }).expect(400);
+    await as(owner).put('/api/v1/clock/place', { place: { lat: 900, lng: 7, radiusM: 300 } }).expect(400);
+    expect((await as(owner).put('/api/v1/clock/place', { place: { ...AT, radiusM: 300 } }).expect(200)).body.data).toEqual({ ...AT, radiusM: 300 });
+    expect(db.peek('schools', 'school-a')!.gate).toMatchObject({ staffLateAfter: '07:45' }); // other settings are kept
+    expect((await as(accountant).get('/api/v1/clock/me').expect(200)).body.data.selfieNeedsLocation).toBe(true);
+
+    expect((await selfie().expect(400)).body.message).toMatch(/Turn on location/);
+    expect((await selfie({ lat: 9.1579, lng: 7.4951, accuracy: 20 }).expect(400)).body.message).toMatch(/11\.1 km from school/);
+    await selfie({ lat: 9.0579, lng: 7.4951, accuracy: 5000 }).expect(400); // too vague to trust
+    await selfie({ lat: 'here', lng: 7 }).expect(400);
+    await selfie({ lat: 9.0608, lng: 7.4951, accuracy: 60 }).expect(201); // 322 m away, within 300 m + 60 m of doubt
+    expect((await as(owner).get(`/api/v1/clock/selfie/U_acct-1?date=${TODAY}&side=IN`).expect(200)).body.data.distanceM).toBe(322);
+
+    // The school's QR proves they are there, so it needs no location. Clearing the location lets selfies work anywhere again.
+    await clock(teacher, { method: 'QR', code: (await screen()).code }).expect(201);
+    expect((await as(owner).put('/api/v1/clock/place', { place: null }).expect(200)).body.data).toBeNull();
+    expect((await as(accountant).get('/api/v1/clock/me').expect(200)).body.data.selfieNeedsLocation).toBe(false);
   });
 
   it('only lets active staff clock themselves', async () => {

@@ -3,7 +3,7 @@ import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from '
 import { CameraFrontOutlined as SelfieIcon, QrCodeScanner as ScanIcon } from '@mui/icons-material'
 import QrScanner from 'qr-scanner'
 import StudentAvatar from '../components/StudentAvatar'
-import { ClockResult, METHOD_LABEL, MyClock, clockByQr, clockBySelfie, getMyClock } from '../lib/clockApi'
+import { ClockResult, METHOD_LABEL, MyClock, clockByQr, clockBySelfie, getMyClock, whereAmI } from '../lib/clockApi'
 import { makeSelfie } from '../lib/studentPhoto'
 import { brand } from '../theme'
 
@@ -73,7 +73,7 @@ export default function ClockIn() {
     if (!videoRef.current) return
     try {
       const { selfie, thumb } = makeSelfie(videoRef.current)
-      finish(() => clockBySelfie(selfie, thumb))
+      finish(async () => clockBySelfie(selfie, thumb, me?.selfieNeedsLocation ? await whereAmI() : undefined))
     } catch (err) {
       setResult({ ok: false, text: errorText(err, 'Could not take the selfie.') })
     }
@@ -127,7 +127,7 @@ export default function ClockIn() {
             <video ref={videoRef} playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover', transform: mode === 'SELFIE' ? 'scaleX(-1)' : undefined }} />
           </Box>
           <Typography sx={{ fontSize: '13.5px', color: brand.muted, my: 1.5 }}>
-            {mode === 'QR' ? "Point your camera at the QR code on the school's clock-in screen." : 'Face the camera in good light, then take your selfie.'}
+            {mode === 'QR' ? "Point your camera at the QR code on the school's clock-in screen." : `Face the camera in good light, then take your selfie.${me.selfieNeedsLocation ? ' Your location is checked once, to confirm you are at school.' : ''}`}
           </Typography>
           <Stack direction="row" spacing={1} justifyContent="center">
             <Button onClick={() => setMode(null)} disabled={busy}>Cancel</Button>

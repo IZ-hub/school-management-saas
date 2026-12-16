@@ -30,7 +30,7 @@ export interface StaffMember {
 
 /** How someone clocked: their ID card at the gate, the school's clock-in QR on their own phone, or a selfie. */
 export type ClockMethod = 'CARD' | 'QR' | 'SELFIE';
-export interface ClockVia { method: ClockMethod; selfie?: string; selfieThumb?: string }
+export interface ClockVia { method: ClockMethod; selfie?: string; selfieThumb?: string; /** How far from school the selfie was taken, when the school checks. */ distanceM?: number | null }
 
 export const isStaffKey = (key: string) => /^[TUO]_[A-Za-z0-9_-]{1,128}$/.test(key);
 const COLLECTION = { T: 'teachers', U: 'users', O: 'otherStaff' } as const;
@@ -140,7 +140,7 @@ export class StaffClockService {
     if (!isStaffKey(key)) throw new NotFoundException('Selfie not found');
     const doc = await this.db.collection('staffSelfies').doc(`${schoolId}__${date}__${key}__${side}`).get();
     if (!doc.exists || doc.data()!.schoolId !== schoolId) throw new NotFoundException('Selfie not found');
-    return { photo: doc.data()!.photo as string, at: timeAt(toDate(doc.data()!.at)!) };
+    return { photo: doc.data()!.photo as string, at: timeAt(toDate(doc.data()!.at)!), distanceM: (doc.data()!.distanceM as number | null) ?? null };
   }
 
   /** A lost card: a new code, so the old card stops working. */
@@ -193,7 +193,7 @@ export class StaffClockService {
     });
     // The full selfie is kept apart from the day's list, which carries only a small one.
     if (via.selfie && (result.action === 'IN' || result.action === 'OUT')) {
-      await this.db.collection('staffSelfies').doc(`${ref.id}__${result.action}`).set({ schoolId, staffKey: key, date, side: result.action, photo: via.selfie, at: now });
+      await this.db.collection('staffSelfies').doc(`${ref.id}__${result.action}`).set({ schoolId, staffKey: key, date, side: result.action, photo: via.selfie, distanceM: via.distanceM ?? null, at: now });
     }
 
     return {

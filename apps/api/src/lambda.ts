@@ -58,15 +58,15 @@ export const weeklySchoolsReport = onSchedule({ schedule: 'every monday 08:00', 
   if (!sent) throw new Error('Weekly schools report email was not sent');
 });
 
-/** Every morning at 7am Lagos time: birthday greetings (for schools that turned them on) and reminders of coming school events. */
+/** Every morning at 7am Lagos time: birthday greetings (for schools that turned them on), reminders of coming school events, and festive greetings. */
 export const dailyParentMessages = onSchedule({ schedule: 'every day 07:00', timeZone: 'Africa/Lagos', retryCount: 1, timeoutSeconds: 540 }, async () => {
   const { NestFactory } = require('@nestjs/core');
   const { AppModule } = require('./app.module');
   const { AutomationsService } = require('./modules/messages/automations.service');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn', 'log'] });
   try {
-    const { greeted, reminded, failed } = await app.get(AutomationsService).runDaily();
-    console.log(`Daily parent messages: ${greeted} birthday greetings, ${reminded} event reminders, ${failed} failures`);
+    const { greeted, reminded, wished, failed } = await app.get(AutomationsService).runDaily();
+    console.log(`Daily parent messages: ${greeted} birthday greetings, ${reminded} event reminders, ${wished} festive greetings, ${failed} failures`);
   } finally {
     await app.close();
   }

@@ -37,3 +37,51 @@ export async function sendMail(to: string, subject: string, text: string, html: 
     return false;
   }
 }
+
+export interface Mail { to: string; subject: string; text: string; html: string }
+
+const BATCH = 100;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Sends many emails, up to 100 in each call to Resend, so messaging a whole school neither takes minutes nor
+ * trips the rate limit. Returns whether each one was accepted, in the same order. Never throws.
+ */
+export async function sendMails(mails: Mail[], options: { replyTo?: string; fromName?: string } = {}): Promise<boolean[]> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!mails.length) return [];
+  if (!apiKey) {
+    log.warn(`${mails.length} emails not sent (RESEND_API_KEY not set)`);
+    return mails.map(() => false);
+  }
+  const from = options.fromName ? fromWithName(options.fromName) : process.env.MAIL_FROM || 'School Precise <onboarding@resend.dev>';
+  const out: boolean[] = [];
+  for (let i = 0; i < mails.length; i += BATCH) {
+    const part = mails.slice(i, i + BATCH);
+    let ok: boolean[] = part.map(() => false);
+    try {
+      const body = JSON.stringify(part.map((m) => ({ from, to: [m.to], subject: m.subject, text: m.text, html: m.html, ...(options.replyTo ? { reply_to: options.replyTo } : {}) })));
+      const post = () => fetch('https://api.resend.com/emails/batch', {
+        method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(30_000),
+      });
+      let res = await post();
+      let why = res.ok ? '' : await res.text().catch(() => '');
+      // "Slow down" is worth waiting for; a used-up daily or monthly allowance is not.
+      for (let tries = 0; res.status === 429 && !/quota/i.test(why) && tries < 3; tries++) {
+        await pause(1000 * (tries + 1));
+        res = await post();
+        why = res.ok ? '' : await res.text().catch(() => '');
+      }
+      if (res.ok) ok = part.map(() => true);
+      else if (res.status === 400 || res.status === 422) {
+        // One bad address fails the whole batch, so send this part one by one and lose only that address.
+        ok = [];
+        for (const m of part) ok.push(await sendMail(m.to, m.subject, m.text, m.html, options));
+      } else log.error(`${part.length} emails failed: ${res.status} ${why}`);
+    } catch (err) {
+      log.error(`${part.length} emails failed: ${(err as Error).message}`);
+    }
+    out.push(...ok);
+  }
+  return out;
+}

@@ -1,7 +1,8 @@
 import { api } from './api'
 
 export type Audience = 'ALL' | 'CLASSES' | 'OWING' | 'ABSENT_TODAY'
-export const AUDIENCE_LABEL: Record<Audience | 'BIRTHDAY' | 'EVENT', string> = {
+export const AUDIENCE_LABEL: Record<Audience | 'BIRTHDAY' | 'EVENT' | 'FESTIVE', string> = {
+  FESTIVE: 'Festive greeting',
   BIRTHDAY: 'Birthday greeting',
   EVENT: 'Event reminder',
   ALL: 'All parents',
@@ -27,7 +28,7 @@ export interface Preview {
 export interface SentMessage {
   id: string
   text: string
-  audience: Audience | 'BIRTHDAY' | 'EVENT'
+  audience: Audience | 'BIRTHDAY' | 'EVENT' | 'FESTIVE'
   classIds: string[]
   sms: boolean
   email: boolean
@@ -65,3 +66,20 @@ export interface Automations {
 }
 export const getAutomations = async (): Promise<Automations> => (await api.get('/messages/automations')).data.data
 export const saveAutomations = async (birthdays: BirthdayGreetings): Promise<Automations> => (await api.put('/messages/automations', { birthdays })).data.data
+
+export interface Occasion { key: string; name: string; on: boolean; text: string; date: string | null; /** Announced each year (Eid), so the school picks the day. */ choosesDate: boolean }
+export interface CustomOccasion { id: string; name: string; date: string; text: string }
+export interface Festive {
+  sms: boolean
+  email: boolean
+  occasions: Occasion[]
+  custom: CustomOccasion[]
+  families: { total: number; withPhone: number; withEmail: number }
+}
+export const getFestive = async (): Promise<Festive> => (await api.get('/messages/festive')).data.data
+export const saveFestive = async (f: Festive): Promise<Festive> => (await api.put('/messages/festive', {
+  sms: f.sms,
+  email: f.email,
+  occasions: f.occasions.map((o) => ({ key: o.key, on: o.on, text: o.text, ...(o.choosesDate ? { date: o.date } : {}) })),
+  custom: f.custom,
+})).data.data

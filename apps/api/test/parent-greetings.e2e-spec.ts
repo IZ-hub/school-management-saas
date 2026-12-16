@@ -40,7 +40,7 @@ describe('Automatic birthday greetings to parents (e2e)', () => {
     process.env.RESEND_API_KEY = 're_test_key';
     global.fetch = (async (url: any, init: any) => {
       if (String(url).includes('api.resend.com')) {
-        mails.push(JSON.parse(init.body));
+        mails.push(...[JSON.parse(init.body)].flat()); // a batch is a list
         return new Response('{"id":"x"}', { status: 200 });
       }
       return realFetch(url, init);
@@ -97,14 +97,14 @@ describe('Automatic birthday greetings to parents (e2e)', () => {
     expect(before.birthdays).toMatchObject({ enabled: false, email: true, sms: false });
     expect(before.birthdays.text).toContain('{student}');
     expect(before.upcoming.map((u: any) => [u.studentName, u.date])).toEqual([['Chioma Okafor', today], ['Tobi Okafor', today], ['Ada Okafor', addDays(today, 3)]]);
-    expect(await run()).toEqual({ greeted: 0, reminded: 0, failed: 0 });
+    expect(await run()).toEqual({ greeted: 0, reminded: 0, wished: 0, failed: 0 });
     expect(mails).toHaveLength(0);
   });
 
   it('greets each birthday child’s family once, by parent page, SMS and email', async () => {
     await owner.put('/api/v1/messages/sms-settings', { apiKey: API_KEY, senderId: 'Greenfield' }).expect(200);
     await turnOn();
-    expect(await run()).toEqual({ greeted: 2, reminded: 0, failed: 0 });
+    expect(await run()).toEqual({ greeted: 2, reminded: 0, wished: 0, failed: 0 });
 
     expect(sms.map((m) => [m.to, m.sms]).sort()).toEqual([
       ['2348031112222', 'Dear Ngozi, happy birthday to Chioma from Greenfield Academy!'],
@@ -122,14 +122,14 @@ describe('Automatic birthday greetings to parents (e2e)', () => {
     expect(inbox.map((m: any) => m.text)).toEqual(['Dear Ngozi, happy birthday to Chioma from Greenfield Academy!']);
 
     // Running again the same day (a retry) sends nothing new.
-    expect(await run()).toEqual({ greeted: 0, reminded: 0, failed: 0 });
+    expect(await run()).toEqual({ greeted: 0, reminded: 0, wished: 0, failed: 0 });
     expect(sms).toHaveLength(2);
     expect(mails).toHaveLength(2);
   });
 
   it('uses only the channels the school chose, and skips SMS when it isn’t set up', async () => {
     await turnOn({ email: false }); // SMS asked for but no Termii account yet
-    expect(await run()).toEqual({ greeted: 2, reminded: 0, failed: 0 });
+    expect(await run()).toEqual({ greeted: 2, reminded: 0, wished: 0, failed: 0 });
     expect(sms).toHaveLength(0);
     expect(mails).toHaveLength(0);
     const [m] = (await owner.get('/api/v1/messages').expect(200)).body.data;
@@ -139,7 +139,7 @@ describe('Automatic birthday greetings to parents (e2e)', () => {
   it('never emails a demo school’s made-up parents, and pauses for read-only schools', async () => {
     db.seed('schools', 'school-a', { name: 'Greenfield Academy', billing: { demo: true } });
     await turnOn();
-    expect(await run()).toEqual({ greeted: 2, reminded: 0, failed: 0 });
+    expect(await run()).toEqual({ greeted: 2, reminded: 0, wished: 0, failed: 0 });
     expect(mails).toHaveLength(0);
 
     process.env.PLATFORM_PAYSTACK_SECRET_KEY = 'sk_test_x';

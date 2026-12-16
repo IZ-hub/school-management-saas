@@ -49,6 +49,7 @@ function Privacy() {
         <><b>Staff accounts:</b> name, email, role and, for teachers, details the school adds such as phone, qualification and employee number. Passwords are stored only as a one-way hash, never as plain text.</>,
         <><b>Students:</b> name, admission number, date of birth, gender, class, address, and parent or guardian contact details, as entered by the school.</>,
         <><b>School records:</b> attendance, exam scores, report card remarks, class history, fees, discounts, payments and receipts, and messages the school sends to parents.</>,
+        <><b>Staff clock-in and leave:</b> clock-in and clock-out times, selfies taken to clock in (if the school allows them), and leave requests. If the school sets its location, a phone's location is checked when a selfie is taken; we keep only the distance from school, not the location itself.</>,
         <><b>Parent accounts:</b> name, email and phone of parents the school invites to their child's parent page.</>,
         <><b>Messages to us:</b> the name, email and message you send through the contact form or chat, and the page you sent it from.</>,
         <><b>Technical records:</b> sign-in times, and IP addresses used briefly to stop password guessing and abuse, plus error reports used to fix problems.</>,

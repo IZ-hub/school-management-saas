@@ -18,6 +18,7 @@ import {
   CalendarViewWeekOutlined as TimetableIcon,
   CakeOutlined as CakeIcon,
   EmojiEventsOutlined as FirstInIcon,
+  BeachAccessOutlined as LeaveIcon,
 } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
@@ -28,6 +29,7 @@ import StudentsByClass from '../components/StudentsByClass'
 import { countdown } from '../lib/examsApi'
 import { schoolToday } from '../lib/attendanceApi'
 import { ACADEMIC_ROLES, ADMIN_ROLES, FINANCE_ROLES } from '../lib/roles'
+import { leaveWaiting } from '../lib/leaveApi'
 import { Day, Lesson, Setup, getMyWeek, shortTime } from '../lib/timetableApi'
 
 interface TrendDay { date: string; rate: number | null; classesTaken: number }
@@ -294,10 +296,13 @@ function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: bo
   const weekend = code === null || code === 'SAT'
   const [week, setWeek] = useState<{ setup: Setup; lessons: Lesson[] } | null>(null)
   const [cel, setCel] = useState<Celebrations | null>(null)
+  const isLeader = ADMIN_ROLES.includes(useAuthStore((s) => s.user?.role) ?? '')
+  const [leave, setLeave] = useState(0)
 
   useEffect(() => {
     api.get('/dashboard/celebrations').then((r) => setCel(r.data.data)).catch(() => setCel(null))
-  }, [])
+    if (isLeader) leaveWaiting().then(setLeave).catch(() => setLeave(0))
+  }, [isLeader])
   const birthdaysToday = cel?.birthdays.filter((b) => b.inDays === 0) ?? []
   const birthdaysSoon = cel?.birthdays.filter((b) => b.inDays > 0) ?? []
   const soonText = birthdaysSoon.slice(0, 3).map((b) => `${b.name} (${birthdayDay(cel!.today, b.inDays)})`).join(' · ') + (birthdaysSoon.length > 3 ? ` · +${birthdaysSoon.length - 3} more` : '')
@@ -370,6 +375,9 @@ function TodayPanel({ stats, isTeacher }: { stats: DashboardStats; isTeacher: bo
         ) : cel && !weekend ? (
           <Row area="attendance" icon={<FirstInIcon />} to="/staff-attendance" title="No one has clocked in yet" sub="The first staff member in today is celebrated here." />
         ) : null}
+        {leave > 0 && (
+          <Row area="attendance" icon={<LeaveIcon />} to="/leave" title={`${leave} leave ${leave === 1 ? 'request' : 'requests'} waiting`} sub="Approve or decline them on the Leave page." />
+        )}
         {stats.nextExam ? (
           <Row
             area="exams" icon={<ExamIcon />} to={`/exams/${stats.nextExam.id}`}

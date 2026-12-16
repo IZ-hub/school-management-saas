@@ -26,6 +26,7 @@ import { OnlinePaymentsModule } from './modules/online-payments/online-payments.
 import { MessagesModule } from './modules/messages/messages.module';
 import { StudentProfileModule } from './modules/student-profile/student-profile.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { LeaveModule } from './modules/leave/leave.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { BillingModule } from './modules/billing/billing.module';
     MessagesModule,
     StudentProfileModule,
     BillingModule,
+    LeaveModule,
   ],
 })
 export class AppModule {}

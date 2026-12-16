@@ -10,6 +10,6 @@ import { SelfClockController } from './self-clock.controller';
   imports: [AttendanceModule],
   controllers: [GateController, SelfClockController],
   providers: [GateService, StaffClockService, SelfClockService],
-  exports: [StaffClockService],
+  exports: [StaffClockService, SelfClockService],
 })
 export class GateModule {}

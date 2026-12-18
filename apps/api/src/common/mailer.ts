@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { recordMailsSent } from './mail-usage';
 
 const log = new Logger('Mailer');
 
@@ -31,6 +32,7 @@ export async function sendMail(to: string, subject: string, text: string, html: 
       log.error(`Email "${subject}" failed: ${res.status} ${await res.text().catch(() => '')}`);
       return false;
     }
+    await recordMailsSent(1);
     return true;
   } catch (err) {
     log.error(`Email "${subject}" failed: ${(err as Error).message}`);
@@ -72,9 +74,12 @@ export async function sendMails(mails: Mail[], options: { replyTo?: string; from
         res = await post();
         why = res.ok ? '' : await res.text().catch(() => '');
       }
-      if (res.ok) ok = part.map(() => true);
-      else if (res.status === 400 || res.status === 422) {
+      if (res.ok) {
+        ok = part.map(() => true);
+        await recordMailsSent(part.length);
+      } else if (res.status === 400 || res.status === 422) {
         // One bad address fails the whole batch, so send this part one by one and lose only that address.
+        // (sendMail counts each one it sends.)
         ok = [];
         for (const m of part) ok.push(await sendMail(m.to, m.subject, m.text, m.html, options));
       } else log.error(`${part.length} emails failed: ${res.status} ${why}`);

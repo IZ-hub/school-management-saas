@@ -20,6 +20,9 @@ export interface Preview {
   pages: number
   smsTotal: number
   smsAvailable: boolean
+  /** OWN: the school's Termii account. CREDIT: School Precise SMS credit. */
+  smsSource: 'OWN' | 'CREDIT' | null
+  creditBalance: number | null
   withEmail: number
   withoutEmail: number
   sample: string
@@ -35,10 +38,10 @@ export interface SentMessage {
   automation: string | null
   byName: string
   createdAt: unknown
-  counts: { students: number; onParentPage: number; sms: Tally; email?: Tally }
+  counts: { students: number; onParentPage: number; sms: Tally; email?: Tally; smsCreditUsed?: number }
 }
 type Tally = { sent: number; failed: number; skipped: number }
-export interface SmsSettings { enabled: boolean; needsNewKey: boolean; senderId: string | null; keyHint: string | null; balance: number | null }
+export interface SmsSettings { enabled: boolean; source: 'OWN' | 'CREDIT' | null; creditBalance: number | null; needsNewKey: boolean; senderId: string | null; keyHint: string | null; balance: number | null }
 
 export const previewMessage = async (body: Compose): Promise<Preview> => (await api.post('/messages/preview', body)).data.data
 export const sendMessage = async (body: Compose): Promise<{ id: string; counts: SentMessage['counts'] }> => (await api.post('/messages', body)).data.data

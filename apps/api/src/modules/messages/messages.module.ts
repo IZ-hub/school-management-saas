@@ -7,9 +7,10 @@ import { EventsService } from './events.service';
 import { FestiveService } from './festive.service';
 import { EventsController } from './events.controller';
 import { FeesModule } from '../fees/fees.module';
+import { SmsCreditModule } from '../sms-credit/sms-credit.module';
 
 @Module({
-  imports: [FeesModule],
+  imports: [FeesModule, SmsCreditModule],
   controllers: [MessagesController, EventsController],
   providers: [MessagesService, AutomationsService, EventsService, FestiveService, TermiiClient],
   exports: [AutomationsService],

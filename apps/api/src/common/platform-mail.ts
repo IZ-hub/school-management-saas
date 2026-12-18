@@ -2,6 +2,8 @@ import { countOf } from './aggregate';
 import { BillingState, loadBillingState } from './billing';
 import { emailUsage, emailUsageLine } from './mail-usage';
 import { sendMail } from './mailer';
+import { platformSms } from '../modules/sms-credit/sms-credit.service';
+import { TermiiClient } from '../modules/messages/termii.client';
 import { SCHOOL_TIME_ZONE, schoolToday } from './school-date';
 
 /** School Precise's own inbox: website messages, new sign-ups and the weekly schools report go here. */
@@ -72,6 +74,23 @@ const isoOf = (v: any): string => {
 };
 const daysBefore = (iso: string, days: number) => new Date(new Date(`${iso}T12:00:00Z`).getTime() - days * 86_400_000).toISOString().slice(0, 10);
 
+/** What Termii is likely to charge us per SMS, to warn before our balance can't cover the credit schools hold. */
+const TERMII_COST_ESTIMATE = 6;
+
+/** SMS credit schools hold, against what's left in School Precise's Termii account. Null when we don't sell SMS. */
+export async function smsCreditLine(db: FirebaseFirestore.Firestore, termii = new TermiiClient()): Promise<{ line: string; low: boolean } | null> {
+  const platform = platformSms();
+  if (!platform) return null;
+  const held = (await db.collection('smsCredit').get()).docs.reduce((t, d) => t + Number(d.data().balance ?? 0), 0);
+  const termiiBalance = await termii.checkKey(platform.apiKey).then((b) => b.balance).catch(() => null);
+  if (termiiBalance === null) return { line: `SMS credit: schools hold ${held.toLocaleString('en-NG')} SMS. Couldn't read your Termii balance: check the Termii dashboard.`, low: true };
+  const low = termiiBalance < held * TERMII_COST_ESTIMATE;
+  return {
+    line: `SMS credit: schools hold ${held.toLocaleString('en-NG')} SMS. Your Termii balance: ₦${termiiBalance.toLocaleString('en-NG')}.` + (low ? ' Top up Termii: it may not cover what schools have paid for.' : ''),
+    low,
+  };
+}
+
 /** Every school with its sign-up date, billing status and counts, newest first. Counts are cheap aggregate reads. */
 export async function buildSchoolsReport(db: FirebaseFirestore.Firestore, today = schoolToday()) {
   const schools = (await db.collection('schools').get()).docs;
@@ -104,19 +123,22 @@ export async function buildSchoolsReport(db: FirebaseFirestore.Firestore, today 
   }
   const summary = `${rows.length} school${rows.length === 1 ? '' : 's'}, ${newThisWeek} new in the last 7 days. ${[...byBilling].map(([k, n]) => `${k}: ${n}`).join(', ')}.`;
   const email = emailUsageLine(await emailUsage(db, today));
+  const sms = await smsCreditLine(db);
   const subject = `School Precise weekly report: ${rows.length} school${rows.length === 1 ? '' : 's'} (${newThisWeek} new this week)`;
 
   const head = ['School', 'Signed up', 'Billing', 'Active students', 'Active teachers', 'Users'];
   const cells = (r: SchoolRow) => [r.name, r.signedUp, r.billing, String(r.students), String(r.teachers), String(r.users)];
-  const text = `${summary}\n${email.line}\n\n${rows.map((r) => cells(r).map((c, k) => `${head[k]}: ${c}`).join(' | ')).join('\n')}\n\nUsers counts every account at the school: staff and parents.`;
+  const text = `${summary}\n${email.line}\n${sms ? `${sms.line}\n` : ''}\n${rows.map((r) => cells(r).map((c, k) => `${head[k]}: ${c}`).join(' | ')).join('\n')}\n\nUsers counts every account at the school: staff and parents.`;
   const html =
-    `<p>${esc(summary)}</p><p${email.upgrade ? ' style="color:#b3261e;font-weight:600"' : ''}>${esc(email.line)}</p><table cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:14px">` +
+    `<p>${esc(summary)}</p><p${email.upgrade ? ' style="color:#b3261e;font-weight:600"' : ''}>${esc(email.line)}</p>` +
+    (sms ? `<p${sms.low ? ' style="color:#b3261e;font-weight:600"' : ''}>${esc(sms.line)}</p>` : '') +
+    `<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:14px">` +
     `<tr>${head.map((h) => `<th align="left" style="border-bottom:2px solid #d5dbd7">${esc(h)}</th>`).join('')}</tr>` +
     rows
       .map((r) => `<tr${r.signedUp > weekAgo ? ' style="background:#eef7f1"' : ''}>${cells(r).map((c) => `<td style="border-bottom:1px solid #e6eae7">${esc(c)}</td>`).join('')}</tr>`)
       .join('') +
     `</table><p style="color:#5f6a63">Highlighted rows signed up in the last 7 days. Users counts every account at the school: staff and parents.</p>`;
-  return { rows, summary, email, subject, text, html };
+  return { rows, summary, email, sms, subject, text, html };
 }
 
 /** Emails the schools report to the School Precise inbox. Returns whether it was sent. */

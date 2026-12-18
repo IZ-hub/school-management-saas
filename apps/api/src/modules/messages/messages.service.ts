@@ -8,6 +8,7 @@ import { Mail, sendMails } from '../../common/mailer';
 import { esc } from '../../common/platform-mail';
 import { FeesService } from '../fees/fees.service';
 import { TermiiClient } from './termii.client';
+import { SmsCreditService, platformSms } from '../sms-credit/sms-credit.service';
 import { Audience, ComposeDto } from './dto/messages.dto';
 
 const MAX_RECIPIENTS = 2000;
@@ -27,6 +28,15 @@ export const smsPages = (text: string) => (text.length <= 160 ? 1 : Math.ceil(te
 /** Fills {parent}, {student}, {class}, {balance} and {school}. */
 export function render(text: string, v: { parent: string; student: string; class: string; balance: string; school: string }) {
   return text.replace(/\{(parent|student|class|balance|school)\}/gi, (_, k: string) => v[k.toLowerCase() as keyof typeof v]);
+}
+
+/**
+ * Texts sent through School Precise's account come from our sender ID, so parents wouldn't know which school wrote.
+ * Those start with the school's name, unless the message already says it.
+ */
+export function smsText(text: string, schoolName: string, viaSchoolPrecise: boolean) {
+  const name = schoolName.trim();
+  return viaSchoolPrecise && name && !text.toLowerCase().includes(name.toLowerCase()) ? `${name}: ${text}` : text;
 }
 
 const isEmail = (v: unknown): v is string => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -64,7 +74,12 @@ export interface Delivery {
 
 @Injectable()
 export class MessagesService {
-  constructor(private readonly firebase: FirebaseService, private readonly termii: TermiiClient, private readonly fees: FeesService) {}
+  constructor(
+    private readonly firebase: FirebaseService,
+    private readonly termii: TermiiClient,
+    private readonly fees: FeesService,
+    private readonly credit: SmsCreditService,
+  ) {}
 
   private get db() {
     return this.firebase.firestore;
@@ -74,12 +89,15 @@ export class MessagesService {
     return this.db.collection('schoolSecrets').doc(schoolId);
   }
 
-  // ----- SMS settings (the school's own Termii account) -----
+  // ----- SMS: the school's own Termii account, or else SMS credit bought from School Precise -----
 
-  private async sms(schoolId: string): Promise<{ apiKey: string; senderId: string } | null> {
+  /** How this school's texts go out. `credit` means through School Precise's account, paid from the school's SMS credit. */
+  private async sms(schoolId: string): Promise<{ apiKey: string; senderId: string; credit: boolean } | null> {
     const d = (await this.secrets(schoolId).get()).data();
     const apiKey = d?.termiiApiKey ? open(d.termiiApiKey) : null;
-    return apiKey && d?.termiiSenderId ? { apiKey, senderId: d.termiiSenderId } : null;
+    if (apiKey && d?.termiiSenderId) return { apiKey, senderId: d.termiiSenderId, credit: false };
+    const platform = platformSms();
+    return platform && (await this.credit.available(schoolId)) ? { ...platform, credit: true } : null;
   }
 
   async smsSettings(schoolId: string) {
@@ -87,7 +105,16 @@ export class MessagesService {
     const ok = !!d?.termiiApiKey && open(d.termiiApiKey) !== null;
     let balance: number | null = null;
     if (ok) balance = await this.termii.checkKey(open(d!.termiiApiKey)!).then((b) => b.balance).catch(() => null);
-    return { enabled: ok, needsNewKey: !!d?.termiiApiKey && !ok, senderId: ok ? d!.termiiSenderId : null, keyHint: ok ? d!.termiiKeyHint : null, balance };
+    const creditOn = !ok && (await this.credit.available(schoolId));
+    return {
+      enabled: ok || creditOn,
+      source: ok ? ('OWN' as const) : creditOn ? ('CREDIT' as const) : null,
+      creditBalance: creditOn ? await this.credit.balance(schoolId) : null,
+      needsNewKey: !!d?.termiiApiKey && !ok,
+      senderId: ok ? d!.termiiSenderId : null,
+      keyHint: ok ? d!.termiiKeyHint : null,
+      balance,
+    };
   }
 
   async saveSmsSettings(schoolId: string, userId: string, apiKey: string, senderId: string) {
@@ -185,14 +212,18 @@ export class MessagesService {
     const sample = list[0] ? render(dto.text, this.vars(list[0], school)) : render(dto.text, { parent: 'Ngozi', student: 'Chioma', class: 'JSS1', balance: '₦50,000', school });
     const withPhone = list.filter((r) => r.phone).length;
     const withEmail = list.filter((r) => r.emails.length).length;
+    const route = await this.sms(schoolId);
+    const pages = smsPages(smsText(sample, school, !!route?.credit));
     return {
       students: list.length,
       onParentPage: list.filter((r) => r.parentUserIds.length).length,
       withPhone,
       withoutPhone: list.length - withPhone,
-      pages: smsPages(sample),
-      smsTotal: withPhone * smsPages(sample),
-      smsAvailable: (await this.sms(schoolId)) !== null,
+      pages,
+      smsTotal: withPhone * pages,
+      smsAvailable: route !== null,
+      smsSource: route ? (route.credit ? 'CREDIT' : 'OWN') : null,
+      creditBalance: route?.credit ? await this.credit.balance(schoolId) : null,
       withEmail,
       withoutEmail: list.length - withEmail,
       sample,
@@ -205,7 +236,16 @@ export class MessagesService {
     const list = await this.recipients(schoolId, user, dto.audience, dto.classIds);
     if (list.length === 0) throw new BadRequestException('Nobody matches. Choose a different group.');
     if (list.length > MAX_RECIPIENTS) throw new BadRequestException(`You can message up to ${MAX_RECIPIENTS} families at once. Choose fewer classes.`);
-    if (dto.sms && !(await this.sms(schoolId))) throw new BadRequestException('Set up SMS in School settings first, or send to parent pages only.');
+    if (dto.sms) {
+      const route = await this.sms(schoolId);
+      if (!route) throw new BadRequestException('Set up SMS in School settings first, or send to parent pages only.');
+      if (route.credit) {
+        const school = await this.schoolName(schoolId);
+        const need = list.filter((r) => r.phone).reduce((t, r) => t + smsPages(smsText(render(dto.text, this.vars(r, school)), school, true)), 0);
+        const have = await this.credit.balance(schoolId);
+        if (need > have) throw new BadRequestException(`This needs ${need.toLocaleString('en-NG')} SMS credit and your school has ${have.toLocaleString('en-NG')}. Buy more in School settings, or untick SMS.`);
+      }
+    }
     const me = await this.db.collection('users').doc(user.sub).get();
     const byName = me.exists ? `${me.data()!.firstName ?? ''} ${me.data()!.lastName ?? ''}`.trim() : user.email;
     return this.deliver(schoolId, list, {
@@ -229,6 +269,16 @@ export class MessagesService {
     const deliveries = this.db.collection('messageDeliveries');
 
     const n = { sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 } };
+    // Through School Precise, the SMS are paid for up front from the school's credit; any that fail are put back below.
+    const smsOf = (r: Recipient) => smsText(render(d.text, this.vars(r, school.name)), school.name, !!sms?.credit);
+    let creditOk = true;
+    let creditTaken = 0;
+    if (sms?.credit) {
+      creditTaken = list.filter((r) => r.phone).reduce((t, r) => t + smsPages(smsOf(r)), 0);
+      creditOk = await this.credit.take(schoolId, creditTaken, `${d.automation ? d.automation.toLowerCase().replace(/_/g, ' ') : 'Message'} to ${list.length} families`);
+      if (!creditOk) creditTaken = 0;
+    }
+    let creditBack = 0;
     const results: { r: Recipient; text: string; sms: Status; email: Status }[] = [];
     const mails: { mail: Mail; row: { email: Status } }[] = [];
     // Text a few at a time so a large class doesn't take minutes, without flooding the provider. Emails go together afterwards.
@@ -240,9 +290,14 @@ export class MessagesService {
         let smsStatus: Status = { status: 'NOT_REQUESTED' };
         if (sms) {
           if (!r.phone) { smsStatus = { status: 'NO_PHONE' }; n.sms.skipped++; }
+          else if (!creditOk) { smsStatus = { status: 'FAILED', error: 'Not enough SMS credit' }; n.sms.failed++; }
           else {
-            try { smsStatus = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, text)).messageId }; n.sms.sent++; }
-            catch (err) { smsStatus = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; n.sms.failed++; }
+            const body = smsOf(r);
+            try { smsStatus = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, body)).messageId }; n.sms.sent++; }
+            catch (err) {
+              smsStatus = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; n.sms.failed++;
+              if (sms.credit) creditBack += smsPages(body);
+            }
           }
         }
         const row = { r, text, sms: smsStatus, email: { status: 'NOT_REQUESTED' } as Status };
@@ -261,6 +316,7 @@ export class MessagesService {
       }
     };
     await Promise.all(Array.from({ length: 5 }, worker));
+    if (creditBack) await this.credit.giveBack(schoolId, creditBack, `${n.sms.failed} texts that didn't go`);
     const oks = await sendMails(mails.map((m) => m.mail), { fromName: school.name, replyTo: school.email });
     // A family counts as emailed when at least one of its addresses was accepted.
     oks.forEach((ok, i) => { if (ok) mails[i].row.email = { status: 'SENT' }; });
@@ -279,7 +335,10 @@ export class MessagesService {
       }
       await batch.commit();
     }
-    const counts = { students: list.length, onParentPage: list.filter((r) => r.parentUserIds.length).length, sms: n.sms, email: n.email };
+    const counts = {
+      students: list.length, onParentPage: list.filter((r) => r.parentUserIds.length).length, sms: n.sms, email: n.email,
+      ...(sms?.credit ? { smsCreditUsed: creditTaken - creditBack } : {}),
+    };
     await msgRef.set({
       schoolId, text: d.text, audience: d.audience, classIds: d.classIds ?? [], sms: !!sms, email, by: d.by, byName: d.byName,
       ...(d.automation ? { automation: d.automation } : {}), createdAt: now, counts,

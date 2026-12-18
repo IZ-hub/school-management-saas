@@ -1,5 +1,6 @@
 import { countOf } from './aggregate';
 import { BillingState, loadBillingState } from './billing';
+import { emailUsage, emailUsageLine } from './mail-usage';
 import { sendMail } from './mailer';
 import { SCHOOL_TIME_ZONE, schoolToday } from './school-date';
 
@@ -102,19 +103,20 @@ export async function buildSchoolsReport(db: FirebaseFirestore.Firestore, today 
     byBilling.set(key, (byBilling.get(key) ?? 0) + 1);
   }
   const summary = `${rows.length} school${rows.length === 1 ? '' : 's'}, ${newThisWeek} new in the last 7 days. ${[...byBilling].map(([k, n]) => `${k}: ${n}`).join(', ')}.`;
+  const email = emailUsageLine(await emailUsage(db, today));
   const subject = `School Precise weekly report: ${rows.length} school${rows.length === 1 ? '' : 's'} (${newThisWeek} new this week)`;
 
   const head = ['School', 'Signed up', 'Billing', 'Active students', 'Active teachers', 'Users'];
   const cells = (r: SchoolRow) => [r.name, r.signedUp, r.billing, String(r.students), String(r.teachers), String(r.users)];
-  const text = `${summary}\n\n${rows.map((r) => cells(r).map((c, k) => `${head[k]}: ${c}`).join(' | ')).join('\n')}\n\nUsers counts every account at the school: staff and parents.`;
+  const text = `${summary}\n${email.line}\n\n${rows.map((r) => cells(r).map((c, k) => `${head[k]}: ${c}`).join(' | ')).join('\n')}\n\nUsers counts every account at the school: staff and parents.`;
   const html =
-    `<p>${esc(summary)}</p><table cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:14px">` +
+    `<p>${esc(summary)}</p><p${email.upgrade ? ' style="color:#b3261e;font-weight:600"' : ''}>${esc(email.line)}</p><table cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:14px">` +
     `<tr>${head.map((h) => `<th align="left" style="border-bottom:2px solid #d5dbd7">${esc(h)}</th>`).join('')}</tr>` +
     rows
       .map((r) => `<tr${r.signedUp > weekAgo ? ' style="background:#eef7f1"' : ''}>${cells(r).map((c) => `<td style="border-bottom:1px solid #e6eae7">${esc(c)}</td>`).join('')}</tr>`)
       .join('') +
     `</table><p style="color:#5f6a63">Highlighted rows signed up in the last 7 days. Users counts every account at the school: staff and parents.</p>`;
-  return { rows, summary, subject, text, html };
+  return { rows, summary, email, subject, text, html };
 }
 
 /** Emails the schools report to the School Precise inbox. Returns whether it was sent. */

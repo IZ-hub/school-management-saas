@@ -6,6 +6,8 @@ import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { FirebaseService } from '../src/firebase/firebase.service';
 import { buildSchoolsReport } from '../src/common/platform-mail';
+import { countMailsIn, recordMailsSent } from '../src/common/mail-usage';
+import { sendMail, sendMails } from '../src/common/mailer';
 import { FakeFirestore } from './fake-firestore';
 
 describe('Emails to the School Precise team (e2e)', () => {
@@ -50,6 +52,7 @@ describe('Emails to the School Precise team (e2e)', () => {
 
   afterEach(async () => {
     global.fetch = realFetch;
+    countMailsIn(null);
     delete process.env.RESEND_API_KEY;
     await app.close();
   });
@@ -93,5 +96,42 @@ describe('Emails to the School Precise team (e2e)', () => {
     expect(r.subject).toBe('School Precise weekly report: 2 schools (1 new this week)');
     expect(r.summary).toBe('2 schools, 1 new in the last 7 days. Trial: 1, Demo: 1.');
     expect(r.html).toContain('background:#eef7f1');
+  });
+
+  it('counts the emails Resend accepts, and only those', async () => {
+    countMailsIn(db as any);
+    const mail = (to: string) => ({ to, subject: 'Hi', text: 'Hi', html: '<p>Hi</p>' });
+    await sendMail('a@x.ng', 'Hi', 'Hi', '<p>Hi</p>');
+    await sendMails(Array.from({ length: 150 }, (_, i) => mail(`p${i}@x.ng`)));
+    resendStatus = 500;
+    await sendMail('b@x.ng', 'Hi', 'Hi', '<p>Hi</p>');
+    await sendMails([mail('c@x.ng')]);
+    const docs = [...db.store.get('platformStats')!.values()];
+    expect(docs).toHaveLength(1);
+    expect(docs[0].sent).toBe(151);
+  });
+
+  it('shows email use in the weekly report and says when to upgrade', async () => {
+    countMailsIn(db as any);
+    await recordMailsSent(30, '2026-12-01');
+    await recordMailsSent(12, '2026-12-08');
+    await recordMailsSent(20, '2026-12-14');
+    await recordMailsSent(9, '2026-11-30');
+    let r = await buildSchoolsReport(db as any, '2026-12-14');
+    expect(r.email).toEqual({
+      line: "Emails sent: 32 in the last 7 days (busiest day 20), 62 so far this month. Resend's free plan allows 100 a day and 3,000 a month.",
+      upgrade: false,
+    });
+    expect(r.text).toContain('Emails sent: 32');
+
+    // Early in a month, the 7 days reach back into the month before.
+    r = await buildSchoolsReport(db as any, '2026-12-03');
+    expect(r.email.line).toContain('Emails sent: 39 in the last 7 days (busiest day 30), 30 so far this month.');
+
+    await recordMailsSent(60, '2026-12-14');
+    r = await buildSchoolsReport(db as any, '2026-12-14');
+    expect(r.email.upgrade).toBe(true);
+    expect(r.email.line).toContain('time to upgrade Resend to Pro');
+    expect(r.html).toContain('color:#b3261e');
   });
 });

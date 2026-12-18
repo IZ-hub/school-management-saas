@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import * as admin from 'firebase-admin';
+import { countMailsIn } from '../common/mail-usage';
 
 @Injectable()
 export class FirebaseService {
@@ -29,6 +30,8 @@ export class FirebaseService {
     } else {
       this.app = admin.apps[0]!;
     }
+    // Every email Resend accepts is counted, so the weekly report can show how close we are to the plan's limits.
+    countMailsIn(this.app.firestore());
   }
 
   get firestore(): admin.firestore.Firestore {

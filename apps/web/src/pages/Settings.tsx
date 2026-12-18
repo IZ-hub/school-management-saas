@@ -5,6 +5,7 @@ import { TERMS, TERM_LABEL, Term } from '../lib/examsApi'
 import { PaystackSettings, SchoolSettings, getPaystack, getSchool, removePaystackKey, resizeImage, saveTermDates, savePaystackKey, updateSchool } from '../lib/schoolApi'
 import { brand } from '../theme'
 import { SmsSettings, getSmsSettings, removeSmsSettings, saveSmsSettings } from '../lib/messagesApi'
+import { SmsCredit, buySmsCredit, getSmsCredit, verifySmsCredit } from '../lib/smsCreditApi'
 
 const FIELDS: { key: 'name' | 'motto' | 'principalName' | 'address' | 'city' | 'state' | 'phone' | 'email'; label: string; max: number; half?: boolean; hint?: string; ph: string }[] = [
   { key: 'name', label: 'School name', max: 100, ph: 'e.g. Greenfield Academy' },
@@ -236,20 +237,56 @@ function PaystackSection({ onNotice, onError }: { onNotice: (m: string) => void;
   )
 }
 
-/** Connects the school's own Termii account so messages can also go out by SMS. */
+/**
+ * SMS for parents: SMS credit bought from School Precise (the easy way), or the school's own Termii account.
+ * Their own account, when connected, is used instead of credit.
+ */
 function SmsSection({ onNotice, onError }: { onNotice: (m: string) => void; onError: (m: string) => void }) {
   const [settings, setSettings] = useState<SmsSettings | null>(null)
+  const [credit, setCredit] = useState<SmsCredit | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [senderId, setSenderId] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { getSmsSettings().then((s) => { setSettings(s); setSenderId(s.senderId ?? '') }).catch(() => {}) }, [])
+  const [buying, setBuying] = useState<number | null>(null)
+  const [ownOpen, setOwnOpen] = useState(false)
 
+  const load = () => {
+    getSmsSettings().then((s) => { setSettings(s); setSenderId(s.senderId ?? '') }).catch(() => {})
+    getSmsCredit().then(setCredit).catch(() => {})
+  }
+  useEffect(() => {
+    // Back from Paystack after buying credit.
+    const q = new URLSearchParams(window.location.search)
+    const ref = q.get('reference')
+    if (q.get('sms-credit') && ref) {
+      history.replaceState(null, '', '/settings')
+      verifySmsCredit(ref)
+        .then((r) => {
+          if (r.status === 'SUCCESS') onNotice(`${r.sms.toLocaleString('en-NG')} SMS added to your credit`)
+          else if (r.status === 'FAILED') onError("The payment didn't go through, so nothing was charged.")
+          else onError(r.status === 'PENDING' ? 'Your payment is still being confirmed. Check back in a few minutes.' : 'We received your payment but need to check it. School Precise will confirm shortly.')
+        })
+        .catch((err) => onError(errorText(err, "We couldn't confirm the payment.")))
+        .finally(load)
+    } else load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const buy = async (sms: number) => {
+    setBuying(sms)
+    try {
+      window.location.assign((await buySmsCredit(sms)).authorizationUrl)
+    } catch (err) {
+      onError(errorText(err, "We couldn't start the payment."))
+      setBuying(null)
+    }
+  }
   const save = async () => {
     setBusy(true)
     try {
       setSettings(await saveSmsSettings(apiKey.trim(), senderId.trim()))
       setApiKey('')
-      onNotice('SMS is set up')
+      onNotice('SMS is set up with your Termii account')
     } catch (err) {
       onError(errorText(err, 'Failed to save SMS settings'))
     } finally {
@@ -257,35 +294,93 @@ function SmsSection({ onNotice, onError }: { onNotice: (m: string) => void; onEr
     }
   }
   const remove = async () => {
-    if (!window.confirm('Turn off SMS? Messages will still appear on parent pages.')) return
-    try { setSettings(await removeSmsSettings()); onNotice('SMS turned off') } catch (err) { onError(errorText(err, 'Failed')) }
+    if (!window.confirm(credit?.available ? 'Disconnect your Termii account? Texts will then come from your School Precise SMS credit.' : 'Turn off SMS? Messages will still appear on parent pages.')) return
+    try { setSettings(await removeSmsSettings()); onNotice('Termii account disconnected') } catch (err) { onError(errorText(err, 'Failed')) }
   }
   if (!settings) return null
+  const own = settings.source === 'OWN'
   const valid = /^[A-Za-z0-9]{20,100}$/.test(apiKey.trim()) && /^[A-Za-z0-9 ]{3,11}$/.test(senderId.trim())
+  const ownForm = (
+    <>
+      {settings.needsNewKey && <Alert severity="warning" sx={{ mb: 2 }}>Your saved Termii key can no longer be read. Paste it again below.</Alert>}
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'flex-start' }}>
+        <TextField size="small" type="password" label={own ? 'Replace API key' : 'Termii API key'} placeholder="From your Termii dashboard" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off"
+          helperText="Termii dashboard → API settings. Stored encrypted." sx={{ flex: 1 }} />
+        <TextField size="small" label="Sender ID" placeholder="e.g. GREENFIELD" value={senderId} onChange={(e) => setSenderId(e.target.value)} inputProps={{ maxLength: 11 }} helperText="Approved by Termii" sx={{ width: { sm: 160 } }} />
+        <Button variant="contained" onClick={save} disabled={!valid || busy} sx={{ mt: { sm: '1px' } }}>{busy ? 'Checking…' : 'Connect'}</Button>
+      </Stack>
+    </>
+  )
   return (
     <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-      <Typography component="h2" sx={{ fontSize: '15px', fontWeight: 700, mb: 0.5 }}>SMS (Termii)</Typography>
+      <Typography component="h2" sx={{ fontSize: '15px', fontWeight: 700, mb: 0.5 }}>SMS</Typography>
       <Typography sx={{ fontSize: '13px', color: brand.muted, mb: 2 }}>
-        Optional. Messages always appear on parents' pages; with SMS they also get a text. Texts are charged to your school's own Termii account. Your sender ID must be approved by Termii first.
+        Optional. Messages always appear on parents' pages for free; with SMS they also get a text.
       </Typography>
-      {settings.enabled && (
+
+      {credit?.available && !own && (
+        <Box sx={{ mb: 2.5 }}>
+          <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mb: 0.5 }}>
+            <Typography sx={{ fontSize: '26px', fontWeight: 700 }}>{credit.balance.toLocaleString('en-NG')}</Typography>
+            <Typography sx={{ fontSize: '14px', color: brand.muted }}>SMS left</Typography>
+          </Stack>
+          <Typography sx={{ fontSize: '13px', color: brand.muted, mb: 1.5 }}>
+            Buy SMS from School Precise: ₦{credit.price.toLocaleString('en-NG')} per SMS, no Termii account needed. Texts start with your school's name. A long message uses 2 or more SMS; texts that fail are given back.
+          </Typography>
+          {credit.canBuy ? (
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              {credit.bundles.map((b) => (
+                <Button key={b.sms} variant="outlined" onClick={() => buy(b.sms)} disabled={buying !== null} sx={{ flexDirection: 'column', py: 0.75, minWidth: 104 }}>
+                  <span style={{ fontWeight: 700 }}>{buying === b.sms ? 'Opening…' : `${b.sms.toLocaleString('en-NG')} SMS`}</span>
+                  <span style={{ fontSize: '12px', fontWeight: 400 }}>₦{b.amount.toLocaleString('en-NG')}</span>
+                </Button>
+              ))}
+            </Stack>
+          ) : (
+            <Alert severity="info">Buying SMS online isn't open yet. Please contact School Precise.</Alert>
+          )}
+          {credit.history.length > 0 && (
+            <Box sx={{ mt: 2 }}>
+              <Typography sx={{ fontSize: '13px', fontWeight: 700, mb: 0.5 }}>Recent</Typography>
+              {credit.history.slice(0, 8).map((h, i) => (
+                <Stack key={i} direction="row" justifyContent="space-between" sx={{ fontSize: '13px', py: 0.4, borderTop: i ? `1px solid ${brand.border}` : 'none' }}>
+                  <span>{h.note}</span>
+                  <span style={{ color: h.change > 0 ? '#1f6f43' : brand.text, fontWeight: 600 }}>{h.change > 0 ? '+' : ''}{h.change.toLocaleString('en-NG')}</span>
+                </Stack>
+              ))}
+            </Box>
+          )}
+        </Box>
+      )}
+
+      {own && (
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }} sx={{ mb: 2 }}>
           <Stack direction="row" spacing={1} alignItems="center" sx={{ flex: 1 }}>
             <OkIcon sx={{ color: '#1f6f43', fontSize: 20 }} />
             <Typography sx={{ fontSize: '14px' }}>
-              Connected · sender “{settings.senderId}” · key ending {settings.keyHint}{settings.balance !== null ? ` · balance ₦${settings.balance.toLocaleString('en-NG')}` : ''}
+              Your Termii account · sender “{settings.senderId}” · key ending {settings.keyHint}{settings.balance !== null ? ` · balance ₦${settings.balance.toLocaleString('en-NG')}` : ''}
             </Typography>
           </Stack>
-          <Button color="error" onClick={remove}>Turn off</Button>
+          <Button color="error" onClick={remove}>Disconnect</Button>
         </Stack>
       )}
-      {settings.needsNewKey && <Alert severity="warning" sx={{ mb: 2 }}>Your saved Termii key can no longer be read. Paste it again below.</Alert>}
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'flex-start' }}>
-        <TextField size="small" type="password" label={settings.enabled ? 'Replace API key' : 'Termii API key'} placeholder="From your Termii dashboard" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off"
-          helperText="Termii dashboard → API settings. Stored encrypted." sx={{ flex: 1 }} />
-        <TextField size="small" label="Sender ID" placeholder="e.g. GREENFIELD" value={senderId} onChange={(e) => setSenderId(e.target.value)} inputProps={{ maxLength: 11 }} helperText="e.g. Greenfield" sx={{ width: { sm: 160 } }} />
-        <Button variant="contained" onClick={save} disabled={!valid || busy} sx={{ mt: { sm: '1px' } }}>{busy ? 'Checking…' : 'Connect'}</Button>
-      </Stack>
+
+      {credit?.available && !own ? (
+        <>
+          <Button size="small" onClick={() => setOwnOpen((o) => !o)} sx={{ px: 0 }}>{ownOpen ? 'Hide' : 'Or use your own Termii account'}</Button>
+          {ownOpen && (
+            <Box sx={{ mt: 1 }}>
+              <Typography sx={{ fontSize: '13px', color: brand.muted, mb: 1.5 }}>Texts are then charged to your own Termii account and come from your own sender ID. Your SMS credit stays for later.</Typography>
+              {ownForm}
+            </Box>
+          )}
+        </>
+      ) : (
+        <>
+          {!own && <Typography sx={{ fontSize: '13px', color: brand.muted, mb: 1.5 }}>Connect your school's Termii account. Texts are charged to that account; your sender ID must be approved by Termii first.</Typography>}
+          {ownForm}
+        </>
+      )}
     </Paper>
   )
 }

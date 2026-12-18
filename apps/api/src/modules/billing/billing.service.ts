@@ -8,6 +8,7 @@ import { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { PRICE_PER_STUDENT, invoiceId, loadBillingState, platformPaymentsEnabled } from '../../common/billing';
 import { forgetBilling } from '../auth/guards/jwt-auth.guard';
 import { PaystackClient } from '../online-payments/paystack.client';
+import { SmsCreditService } from '../sms-credit/sms-credit.service';
 
 const platformKey = () => process.env.PLATFORM_PAYSTACK_SECRET_KEY ?? '';
 
@@ -15,7 +16,7 @@ const platformKey = () => process.env.PLATFORM_PAYSTACK_SECRET_KEY ?? '';
 export class BillingService {
   private readonly log = new Logger('Billing');
 
-  constructor(private readonly firebase: FirebaseService, private readonly paystack: PaystackClient) {}
+  constructor(private readonly firebase: FirebaseService, private readonly paystack: PaystackClient, private readonly smsCredit: SmsCreditService) {}
 
   private get db() {
     return this.firebase.firestore;
@@ -104,7 +105,7 @@ export class BillingService {
     return this.settle(reference);
   }
 
-  /** Paystack's notice, signed with the School Precise secret key. */
+  /** Paystack's notice, signed with the School Precise secret key: subscription (SB-) and SMS credit (SC-) payments. */
   async webhook(rawBody: Buffer | string, signature: string | undefined, event: any) {
     const key = platformKey();
     if (!key || !signature) return { ok: false };
@@ -114,6 +115,10 @@ export class BillingService {
     const reference = event?.data?.reference;
     if (event?.event === 'charge.success' && typeof reference === 'string' && reference.startsWith('SB-')) {
       await this.settle(reference).catch((err) => this.log.warn(`Webhook ${reference}: ${(err as Error).message}`));
+    }
+    // SMS credit is paid into the same School Precise account, so its notices arrive here too.
+    if (event?.event === 'charge.success' && typeof reference === 'string' && reference.startsWith('SC-')) {
+      await this.smsCredit.settle(reference).catch((err) => this.log.warn(`Webhook ${reference}: ${(err as Error).message}`));
     }
     return { ok: true };
   }

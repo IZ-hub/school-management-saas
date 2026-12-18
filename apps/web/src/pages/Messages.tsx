@@ -109,7 +109,8 @@ export default function Messages() {
   }
 
   const audiences: Audience[] = isAccountant ? ['OWING'] : ['ALL', 'CLASSES', 'OWING', 'ABSENT_TODAY']
-  const canSend = !!preview && preview.students > 0 && !preview.tooMany && text.trim().length > 0
+  const shortOfCredit = sms && !!preview && preview.creditBalance !== null && preview.smsTotal > preview.creditBalance
+  const canSend = !!preview && preview.students > 0 && !preview.tooMany && text.trim().length > 0 && !shortOfCredit
 
   return (
     <Box sx={{ flexGrow: 1, maxWidth: 980, mx: 'auto', px: { xs: 2, sm: 3, md: 4 }, py: { xs: 3, md: 4.5 } }}>
@@ -169,7 +170,7 @@ export default function Messages() {
                 {preview.students === 0 ? 'Nobody matches this group.' : `${preview.students} ${preview.students === 1 ? 'family' : 'families'}`}
                 {preview.students > 0 && (
                   <Box component="span" sx={{ fontWeight: 400, color: brand.muted }}>
-                    {' '}· {preview.onParentPage} on their parent page{sms ? ` · ${preview.withPhone} by SMS (${preview.smsTotal} SMS pages)${preview.withoutPhone ? ` · ${preview.withoutPhone} without a phone` : ''}` : ''}
+                    {' '}· {preview.onParentPage} on their parent page{sms ? ` · ${preview.withPhone} by SMS (${preview.smsTotal} SMS pages${preview.creditBalance !== null ? `, from your ${preview.creditBalance.toLocaleString('en-NG')} SMS credit` : ''})${preview.withoutPhone ? ` · ${preview.withoutPhone} without a phone` : ''}` : ''}
                     {email ? ` · ${preview.withEmail} by email${preview.withoutEmail ? ` · ${preview.withoutEmail} without an email` : ''}` : ''}
                   </Box>
                 )}
@@ -178,6 +179,12 @@ export default function Messages() {
                 <Box sx={{ bgcolor: brand.surface, border: `1px solid ${brand.border}`, borderRadius: '10px', p: 1.5, fontSize: '14px', whiteSpace: 'pre-wrap' }}>{preview.sample}</Box>
               )}
               {preview.tooMany && <Typography sx={{ fontSize: '13px', color: '#9b2a22', mt: 1 }}>That's more than 2,000 families. Choose fewer classes.</Typography>}
+              {shortOfCredit && preview.creditBalance !== null && (
+                <Typography sx={{ fontSize: '13px', color: '#9b2a22', mt: 1 }}>
+                  Not enough SMS credit: this needs {preview.smsTotal.toLocaleString('en-NG')} and your school has {preview.creditBalance.toLocaleString('en-NG')}.{' '}
+                  {!isAccountant && <ButtonBase onClick={() => navigate('/settings')} sx={{ fontSize: '13px', color: brand.green, fontWeight: 600, verticalAlign: 'baseline' }}>Buy SMS credit</ButtonBase>}
+                </Typography>
+              )}
             </Box>
           )}
 

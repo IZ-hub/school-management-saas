@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { FirebaseService } from '../src/firebase/firebase.service';
-import { buildSchoolsReport } from '../src/common/platform-mail';
+import { buildSchoolsReport, smsCreditLine } from '../src/common/platform-mail';
 import { countMailsIn, recordMailsSent } from '../src/common/mail-usage';
 import { sendMail, sendMails } from '../src/common/mailer';
 import { FakeFirestore } from './fake-firestore';
@@ -133,5 +133,23 @@ describe('Emails to the School Precise team (e2e)', () => {
     expect(r.email.upgrade).toBe(true);
     expect(r.email.line).toContain('time to upgrade Resend to Pro');
     expect(r.html).toContain('color:#b3261e');
+  });
+
+  it('reports the SMS credit schools hold against our Termii balance', async () => {
+    expect(await smsCreditLine(db as any)).toBeNull();
+    process.env.PLATFORM_TERMII_API_KEY = 'TLplatform';
+    process.env.PLATFORM_TERMII_SENDER_ID = 'SchPrecise';
+    try {
+      db.seed('smsCredit', 'a', { balance: 700 });
+      db.seed('smsCredit', 'b', { balance: 300 });
+      const termii = (balance: number) => ({ checkKey: async () => ({ balance, currency: 'NGN' }) }) as any;
+      expect(await smsCreditLine(db as any, termii(20000))).toEqual({ line: 'SMS credit: schools hold 1,000 SMS. Your Termii balance: ₦20,000.', low: false });
+      expect((await smsCreditLine(db as any, termii(5000)))!.line).toContain('Top up Termii');
+      const broken = { checkKey: async () => { throw new Error('down'); } } as any;
+      expect(await smsCreditLine(db as any, broken)).toMatchObject({ low: true });
+    } finally {
+      delete process.env.PLATFORM_TERMII_API_KEY;
+      delete process.env.PLATFORM_TERMII_SENDER_ID;
+    }
   });
 });

@@ -26,6 +26,7 @@ import { OnlinePaymentsModule } from './modules/online-payments/online-payments.
 import { MessagesModule } from './modules/messages/messages.module';
 import { StudentProfileModule } from './modules/student-profile/student-profile.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { SmsCreditModule } from './modules/sms-credit/sms-credit.module';
 import { LeaveModule } from './modules/leave/leave.module';
 
 @Module({
@@ -58,6 +59,7 @@ import { LeaveModule } from './modules/leave/leave.module';
     MessagesModule,
     StudentProfileModule,
     BillingModule,
+    SmsCreditModule,
     LeaveModule,
   ],
 })

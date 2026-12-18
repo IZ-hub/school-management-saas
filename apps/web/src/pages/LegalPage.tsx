@@ -74,7 +74,7 @@ function Privacy() {
         <><b>Google Cloud and Firebase</b>: hosting, the database and the servers that run School Precise.</>,
         <><b>Resend</b>: sending password-reset emails and forwarding messages sent to us.</>,
         <><b>Paystack</b>: online fee payments into the school's own Paystack account, and School Precise subscription payments.</>,
-        <><b>Termii</b>: text messages, only if a school turns on SMS through its own Termii account.</>,
+        <><b>Termii</b>: text messages to parents, only if a school turns on SMS, through School Precise's SMS credit or the school's own Termii account. Termii receives the parent's phone number and the message.</>,
         <><b>Namecheap</b>: our domain and the forwarding of email sent to {EMAIL}.</>,
       ]} />
       <P>We share data with others only when the law requires it, for example a valid request from a Nigerian authority.</P>
@@ -164,6 +164,7 @@ function Terms() {
         <>If an invoice is unpaid after a <b>7-day grace period</b>, the school becomes <b>read-only</b> until payment: staff can still view and print everything and parents can still see their children, but records cannot be added or changed. Nothing is deleted.</>,
         'Prices may change; we will give schools notice before a new term begins.',
         'Payments for a term that has started are not refundable, unless the law requires otherwise.',
+        <>Schools may buy <b>SMS credit</b> from School Precise to text parents. Each SMS page uses one credit; texts that fail are credited back. Credit does not expire and is not refundable as cash.</>,
       ]} />
 
       <H2>5. Fees paid by parents</H2>

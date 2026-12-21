@@ -18,14 +18,17 @@ export class TermiiClient {
     return { balance: Number(body.balance), currency: body.currency ?? 'NGN' };
   }
 
-  /** Sends one SMS. Throws with Termii's message if it is refused. */
-  async send(apiKey: string, senderId: string, to: string, sms: string): Promise<{ messageId: string | null }> {
+  /**
+   * Sends one SMS. Throws with Termii's message if it is refused.
+   * `dnd` is Termii's transactional route: it reaches numbers with Do Not Disturb on, which `generic` (promotional) does not.
+   */
+  async send(apiKey: string, senderId: string, to: string, sms: string, channel: 'generic' | 'dnd' = 'generic'): Promise<{ messageId: string | null }> {
     let res: Response;
     try {
       res = await fetch(`${BASE}/sms/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: apiKey, to, from: senderId, sms, type: 'plain', channel: 'generic' }),
+        body: JSON.stringify({ api_key: apiKey, to, from: senderId, sms, type: 'plain', channel }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch {

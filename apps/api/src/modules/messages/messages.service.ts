@@ -293,7 +293,7 @@ export class MessagesService {
           else if (!creditOk) { smsStatus = { status: 'FAILED', error: 'Not enough SMS credit' }; n.sms.failed++; }
           else {
             const body = smsOf(r);
-            try { smsStatus = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, body)).messageId }; n.sms.sent++; }
+            try { smsStatus = { status: 'SENT', messageId: (await this.termii.send(sms.apiKey, sms.senderId, r.phone, body, sms.credit ? 'dnd' : 'generic')).messageId }; n.sms.sent++; }
             catch (err) {
               smsStatus = { status: 'FAILED', error: (err as Error).message.slice(0, 200) }; n.sms.failed++;
               if (sms.credit) creditBack += smsPages(body);

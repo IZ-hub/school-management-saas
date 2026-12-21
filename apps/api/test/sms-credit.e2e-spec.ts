@@ -17,12 +17,12 @@ const PLATFORM_KEY = 'sk_test_' + 'p'.repeat(40);
 const token = (role: string, sub: string, schoolId = 'school-a') => jwt.sign({ sub, email: `${sub}@a.ng`, role, schoolId }, process.env.JWT_SECRET!);
 
 class FakeTermii {
-  sent: { key: string; to: string; from: string; sms: string }[] = [];
+  sent: { key: string; to: string; from: string; sms: string; channel?: string }[] = [];
   failFor = new Set<string>();
   async checkKey() { return { balance: 5000, currency: 'NGN' }; }
-  async send(key: string, from: string, to: string, sms: string) {
+  async send(key: string, from: string, to: string, sms: string, channel?: string) {
     if (this.failFor.has(to)) throw new Error('DND number');
-    this.sent.push({ key, to, from, sms });
+    this.sent.push({ key, to, from, sms, channel });
     return { messageId: `m${this.sent.length}` };
   }
 }
@@ -165,7 +165,7 @@ describe('SMS credit from School Precise (e2e)', () => {
     termii.failFor.add('2348053334444');
     const res = (await owner.post('/api/v1/messages', { audience: 'ALL', text, sms: true }).expect(201)).body.data;
     expect(res.counts).toMatchObject({ sms: { sent: 2, failed: 1, skipped: 1 }, smsCreditUsed: 2 });
-    expect(termii.sent.every((m) => m.key === 'TLplatform' && m.from === 'SchPrecise' && m.sms === 'Greenfield Academy: School resumes Monday.')).toBe(true);
+    expect(termii.sent.every((m) => m.key === 'TLplatform' && m.from === 'SchPrecise' && m.sms === 'Greenfield Academy: School resumes Monday.' && m.channel === 'dnd')).toBe(true);
     expect(balance()).toBe(8);
     const history = (await owner.get('/api/v1/sms-credit').expect(200)).body.data.history;
     expect(history.map((h: any) => [h.kind, h.change]).sort()).toEqual([['REFUND', 1], ['SENT', -3]]);
@@ -189,7 +189,7 @@ describe('SMS credit from School Precise (e2e)', () => {
     await owner.put('/api/v1/messages/sms-settings', { apiKey: 'TL' + 'k'.repeat(30), senderId: 'Greenfield' }).expect(200);
     expect((await owner.get('/api/v1/messages/sms-settings').expect(200)).body.data).toMatchObject({ source: 'OWN', creditBalance: null });
     await owner.post('/api/v1/messages', { audience: 'ALL', text: 'School resumes Monday.', sms: true }).expect(201);
-    expect(termii.sent.map((m) => [m.from, m.sms])).toEqual(Array(3).fill(['Greenfield', 'School resumes Monday.']));
+    expect(termii.sent.map((m) => [m.from, m.sms, m.channel])).toEqual(Array(3).fill(['Greenfield', 'School resumes Monday.', 'generic']));
     expect(balance()).toBe(10);
   });
 });

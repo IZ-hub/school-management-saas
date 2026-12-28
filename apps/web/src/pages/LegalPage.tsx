@@ -242,7 +242,7 @@ export default function LegalPage({ doc }: { doc: 'privacy' | 'terms' }) {
       <Box component="footer" sx={{ borderTop: `1px solid ${C.line}`, py: 3 }}>
         <Container maxWidth="md">
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 3 }}>
-            <Typography sx={{ color: C.muted, fontSize: '0.9rem' }}>© {new Date().getFullYear()} School Precise</Typography>
+            <Typography sx={{ color: C.muted, fontSize: '0.9rem' }}>© {new Date().getFullYear()} School Precise, a product of {"OKACH D&T INT'L"}</Typography>
             <Box component={Link} to="/privacy" sx={{ color: C.muted, fontSize: '0.9rem' }}>Privacy Policy</Box>
             <Box component={Link} to="/terms" sx={{ color: C.muted, fontSize: '0.9rem' }}>Terms of Use</Box>
             <Box component="a" href={`mailto:${EMAIL}`} sx={{ color: C.muted, fontSize: '0.9rem' }}>{EMAIL}</Box>

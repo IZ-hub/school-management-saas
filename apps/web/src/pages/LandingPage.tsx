@@ -615,7 +615,7 @@ export default function LandingPage() {
         <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)', mt: { xs: 5, md: 7 } }}>
           <Container maxWidth="lg">
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1} sx={{ py: 3 }}>
-              <Typography sx={{ fontSize: '0.88rem' }}>&copy; {new Date().getFullYear()} School Precise. All rights reserved.</Typography>
+              <Typography sx={{ fontSize: '0.88rem' }}>&copy; {new Date().getFullYear()} School Precise, a product of {"OKACH D&T INT'L"}. All rights reserved.</Typography>
               <Typography sx={{ fontSize: '0.88rem' }}>Built for the people who run Nigerian schools.</Typography>
             </Stack>
           </Container>
